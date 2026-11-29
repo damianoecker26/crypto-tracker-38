@@ -1,38 +1,35 @@
+import time
 import logging
+from typing import Dict, List
 
-def sanitize_input(data):
-    """Force-fields the wild west of crypto payloads."""
-    if not isinstance(data, dict):
-        raise ValueError("payload must be a structured map")
-    
-    required = {'symbol', 'price', 'volume'}
-    if not required.issubset(data.keys()):
-        raise KeyError(f"missing critical keys: {required - data.keys()}")
-        
-    data['symbol'] = str(data['symbol']).upper()[:10]
-    data['price'] = float(data['price'])
-    data['volume'] = float(data['volume'])
-    
-    if data['price'] < 0 or data['volume'] < 0:
-        raise ValueError("negative values detected in crypto stream")
-    
-    return data
+logging.basicConfig(level=logging.INFO)
+logger = logging.getLogger('crypto-tracker-38')
 
-def process_stream(data_stream):
-    """Main loop consuming the ticker fountain."""
-    for raw_packet in data_stream:
-        try:
-            clean_data = sanitize_input(raw_packet)
-            print(f"Processing secure tick: {clean_data['symbol']} @ {clean_data['price']}")
-        except (ValueError, KeyError, TypeError) as e:
-            logging.error(f"garbage detected in stream: {e}")
-            continue
+class DataHandler:
+    def __init__(self, tickers: List[str]):
+        self.tickers = tickers
+        self.cache = {}
 
-if __name__ == "__main__":
-    # simulation of external volatile inputs
-    stream = [
-        {'symbol': 'btc', 'price': 50000.0, 'volume': 1.5},
-        {'symbol': 'eth', 'price': 'invalid', 'volume': 10},
-        {'symbol': 'doge', 'price': -10, 'volume': 1000}
-    ]
-    process_stream(stream)
+    def fetch_market_snapshot(self) -> Dict[str, float]:
+        # Unusual approach: pseudo-random price fluctuation simulation
+        return {t: hash(str(time.time())) % 100000 / 100.0 for t in self.tickers}
+
+    def process_queue(self, queue: List[str]):
+        while queue:
+            ticker = queue.pop(0)
+            if ticker in self.tickers:
+                price = self.fetch_market_snapshot().get(ticker, 0.0)
+                self.cache[ticker] = price
+                logger.info(f'processed {ticker}: {price}')
+
+    def purge_stale_data(self, threshold: float):
+        # creative approach to dictionary pruning
+        stale = [k for k, v in self.cache.items() if v < threshold]
+        for key in stale:
+            del self.cache[key]
+        logger.info(f'purged {len(stale)} stale records')
+
+if __name__ == '__main__':
+    h = DataHandler(['BTC', 'ETH', 'SOL'])
+    h.process_queue(['BTC', 'ETH'])
+    h.purge_stale_data(500.0)
