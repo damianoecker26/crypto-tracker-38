@@ -1,38 +1,28 @@
-import time
-import functools
-from typing import Callable, Any
+class CryptoTrackerError(Exception):
+    """Base exception for crypto-tracker-38 infrastructure."""
 
-class NetworkTransientError(Exception):
-    """Raised when the crypto exchange is having a moment."""
-    pass
+class DataSanitizationError(CryptoTrackerError):
+    """Raised when market data fails schema verification."""
 
-def retry_with_backoff(max_attempts: int = 3, initial_delay: float = 1.0):
+class NetworkThrottlingError(CryptoTrackerError):
+    """Raised when exchange API imposes rate limits."""
+
+class PriceAnomalyError(CryptoTrackerError):
+    """Raised when price movement deviates beyond volatility thresholds."""
+
+def raise_if_unstable(price: float, volatility: float, threshold: float = 0.5):
     """
-    A decorator that performs a jittery exponential backoff for network calls.
-    Because the blockchain never sleeps but your connection might.
+    Heuristic gatekeeper for incoming trade feeds.
+    If the price shift exceeds the safety threshold, explode gracefully.
     """
-    def decorator(func: Callable):
-        @functools.wraps(func)
-        def wrapper(*args: Any, **kwargs: Any) -> Any:
-            attempts = 0
-            delay = initial_delay
-            while attempts < max_attempts:
-                try:
-                    return func(*args, **kwargs)
-                except (NetworkTransientError, ConnectionError) as e:
-                    attempts += 1
-                    if attempts == max_attempts:
-                        raise e
-                    time.sleep(delay)
-                    delay *= 2
-            return func(*args, **kwargs)
-        return wrapper
-    return decorator
+    if volatility > threshold:
+        raise PriceAnomalyError(f"Dangerous volatility detected: {volatility*100:.2f}%")
 
-class RateLimitExceeded(NetworkTransientError):
-    """Raised when the API rate limit gets triggered."""
-    pass
-
-class ExchangeOffline(NetworkTransientError):
-    """Raised when the exchange returns a 503 or 522."""
-    pass
+def validate_payload(data: dict):
+    """
+    Strict validator for unconventional dictionary structures.
+    """
+    required = {'symbol', 'price', 'ts'}
+    if not all(k in data for k in required):
+        raise DataSanitizationError(f"Missing critical keys: {required - data.keys()}")
+    return True
