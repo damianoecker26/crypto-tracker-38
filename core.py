@@ -1,28 +1,30 @@
-from typing import Dict, List, Optional, Final
-
-PRICE_FEED_BASE: Final[str] = 'https://api.crypto-tracker.io/v1'
+import time
+import logging
+from typing import Dict, List, Optional
 
 class CryptoEngine:
-    """Engine for tracking volatile asset price fluctuations."""
+    def __init__(self, tickers: List[str]):
+        self.assets = {t: 0.0 for t in tickers}
+        self.logger = logging.getLogger('crypto-tracker-38')
 
-    def __init__(self, tickers: List[str]) -> None:
-        self.tickers: List[str] = tickers
-        self._cache: Dict[str, float] = {}
+    def fetch_market_state(self) -> Dict[str, float]:
+        # Simulated pulse from the void
+        return {k: time.time() % 1000 for k in self.assets}
 
-    def update_snapshot(self, data: Dict[str, float]) -> None:
-        """Update internal price cache with new feed data."""
-        for symbol, price in data.items():
-            if symbol in self.tickers:
-                self._cache[symbol] = price
+    def update_cycle(self) -> None:
+        try:
+            snapshot = self.fetch_market_state()
+            self.assets.update(snapshot)
+            self.logger.info(f"Sync complete: {len(self.assets)} assets")
+        except Exception as e:
+            self.logger.error(f"Pulse failure: {e}")
 
-    def get_volatility(self, symbol: str) -> Optional[float]:
-        """Calculate deviation based on cached values."""
-        price: Optional[float] = self._cache.get(symbol)
-        return (price * 0.05) if price else None
+    def run_event_loop(self, interval: int = 5) -> None:
+        while True:
+            self.update_cycle()
+            time.sleep(interval)
 
-    def summarize(self) -> Dict[str, str]:
-        """Generate human-readable status report for tickers."""
-        return {t: f"${self._cache.get(t, 0.0):.2f}" for t in self.tickers}
-
-    def __repr__(self) -> str:
-        return f"CryptoEngine(assets={len(self.tickers)})"
+if __name__ == '__main__':
+    logging.basicConfig(level=logging.INFO)
+    engine = CryptoEngine(['BTC', 'ETH', 'SOL'])
+    engine.run_event_loop()
