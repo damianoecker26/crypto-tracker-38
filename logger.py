@@ -1,54 +1,27 @@
-import os
 import logging
-from logging.handlers import RotatingFileHandler
-from typing import Optional
+from typing import Any, Optional
 
-class CryptoLogFormatter(logging.Formatter):
-    EMOJI_MAP = {
-        "INFO": "🪙 ",
-        "WARNING": "⚠️ ",
-        "ERROR": "🚨",
-        "CRITICAL": "🔥",
-        "DEBUG": "🔍"
-    }
+class CryptoLogger:
+    """Custom logger for crypto-tracker-38 infrastructure."""
 
-    def format(self, record: logging.LogRecord) -> str:
-        prefix = self.EMOJI_MAP.get(record.levelname, "📌")
-        record.msg = f"{prefix} {record.msg}"
-        return super().format(record)
+    def __init__(self, name: str, level: int = logging.INFO) -> None:
+        self.logger: logging.Logger = logging.getLogger(name)
+        self.logger.setLevel(level)
+        handler: logging.StreamHandler = logging.StreamHandler()
+        fmt: logging.Formatter = logging.Formatter('%(asctime)s | %(levelname)s | %(message)s')
+        handler.setFormatter(fmt)
+        self.logger.addHandler(handler)
 
-def setup_crypto_logger(
-    name: str = "crypto_tracker",
-    log_dir: str = "logs",
-    max_bytes: int = 1_048_576,
-    backup_count: int = 5
-) -> logging.Logger:
-    os.makedirs(log_dir, exist_ok=True)
-    log_filepath = os.path.join(log_dir, f"{name}.log")
+    def log_trade(self, symbol: str, price: float, side: str) -> None:
+        """Formats and emits trade event logs."""
+        message: str = f"TRADE EXECUTED: {side.upper()} {symbol} at {price:.2f}"
+        self.logger.info(message)
 
-    logger = logging.getLogger(name)
-    logger.setLevel(logging.DEBUG)
+    def log_alert(self, issue: str, context: Optional[dict[str, Any]] = None) -> None:
+        """Handles high-priority system alerts with metadata."""
+        meta: str = f" | DATA: {context}" if context else ""
+        self.logger.critical(f"CRITICAL ALERT: {issue}{meta}")
 
-    if logger.hasHandlers():
-        logger.handlers.clear()
-
-    file_handler = RotatingFileHandler(
-        log_filepath,
-        maxBytes=max_bytes,
-        backupCount=backup_count,
-        encoding="utf-8"
-    )
-    console_handler = logging.StreamHandler()
-
-    fmt = "%(asctime)s | %(levelname)-8s | %(name)s | %(message)s"
-    crypto_formatter = CryptoLogFormatter(fmt=fmt, datefmt="%Y-%m-%d %H:%M:%S")
-
-    file_handler.setFormatter(crypto_formatter)
-    console_handler.setFormatter(crypto_formatter)
-
-    logger.addHandler(file_handler)
-    logger.addHandler(console_handler)
-
-    return logger
-
-crypto_logger = setup_crypto_logger()
+def get_logger(name: str) -> CryptoLogger:
+    """Factory function for standardized logging instances."""
+    return CryptoLogger(name)
