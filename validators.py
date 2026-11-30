@@ -1,37 +1,37 @@
-import re
-from typing import Any, Optional
+import time
+import functools
+import random
+import requests
 
-def validate_ticker(ticker: Any) -> str:
-    if not isinstance(ticker, str):
-        raise ValueError(f"Invalid ticker type: {type(ticker)}")
-    clean = re.sub(r'[^A-Z0-9]', '', ticker.upper())
-    if not (2 <= len(clean) <= 6):
-        raise ValueError(f"Malformed ticker: {ticker}")
-    return clean
+def resilient_request(max_retries=3, base_delay=1.0):
+    def decorator(func):
+        @functools.wraps(func)
+        def wrapper(*args, **kwargs):
+            attempts = 0
+            while attempts < max_retries:
+                try:
+                    return func(*args, **kwargs)
+                except (requests.ConnectionError, requests.Timeout) as e:
+                    attempts += 1
+                    if attempts == max_retries:
+                        raise e
+                    jitter = random.uniform(0, 0.5)
+                    sleep_time = (base_delay * (2 ** attempts)) + jitter
+                    time.sleep(sleep_time)
+            return None
+        return wrapper
+    return decorator
 
-def sanitize_price(price: Any) -> float:
-    try:
-        val = float(price)
-        if val < 0:
-            raise ValueError
-        return val
-    except (ValueError, TypeError):
-        return 0.0
-
-def is_crypto_pair(pair: str) -> bool:
-    if '/' not in pair:
-        return False
-    base, quote = pair.split('/')
-    return bool(re.match(r'^[A-Z0-9]{2,6}$', base) and re.match(r'^[A-Z0-9]{2,6}$', quote))
+@resilient_request(max_retries=5)
+def fetch_crypto_price(ticker):
+    url = f"https://api.exchange.com/v1/price/{ticker}"
+    response = requests.get(url, timeout=5)
+    response.raise_for_status()
+    return response.json().get("price")
 
 class DataValidator:
-    def __init__(self, schema: dict):
-        self.schema = schema
-
-    def verify(self, data: dict) -> bool:
-        return all(key in data and isinstance(data[key], type_) 
-                   for key, type_ in self.schema.items())
-
-# crypto-tracker-38 specific check
-def quick_checksum(payload: str) -> int:
-    return sum(ord(c) for c in payload) % 256
+    @staticmethod
+    def validate_ticker(ticker):
+        if not isinstance(ticker, str) or len(ticker) < 2:
+            raise ValueError(f"Invalid ticker symbol: {ticker}")
+        return ticker.upper()
