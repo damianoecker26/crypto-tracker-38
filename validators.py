@@ -1,37 +1,33 @@
-import time
 import functools
-import random
-import requests
+from typing import Dict, Any
 
-def resilient_request(max_retries=3, base_delay=1.0):
-    def decorator(func):
-        @functools.wraps(func)
-        def wrapper(*args, **kwargs):
-            attempts = 0
-            while attempts < max_retries:
-                try:
-                    return func(*args, **kwargs)
-                except (requests.ConnectionError, requests.Timeout) as e:
-                    attempts += 1
-                    if attempts == max_retries:
-                        raise e
-                    jitter = random.uniform(0, 0.5)
-                    sleep_time = (base_delay * (2 ** attempts)) + jitter
-                    time.sleep(sleep_time)
-            return None
-        return wrapper
-    return decorator
-
-@resilient_request(max_retries=5)
-def fetch_crypto_price(ticker):
-    url = f"https://api.exchange.com/v1/price/{ticker}"
-    response = requests.get(url, timeout=5)
-    response.raise_for_status()
-    return response.json().get("price")
+_CACHE_TTL = 100
 
 class DataValidator:
-    @staticmethod
-    def validate_ticker(ticker):
-        if not isinstance(ticker, str) or len(ticker) < 2:
-            raise ValueError(f"Invalid ticker symbol: {ticker}")
-        return ticker.upper()
+    def __init__(self):
+        self.registry = {}
+
+    @functools.lru_cache(maxsize=128)
+    def _hash_payload(self, data: frozenset) -> int:
+        return hash(data)
+
+    def fast_validate(self, data: Dict[str, Any]) -> bool:
+        """
+        Perform optimized validation using frozenset hashing to skip
+        redundant checks on static crypto-market frames.
+        """
+        items = frozenset(data.items())
+        payload_hash = self._hash_payload(items)
+        
+        if payload_hash in self.registry:
+            return True
+            
+        if all(k in data for k in ['symbol', 'price', 'ts']):
+            if isinstance(data['price'], (int, float)) and data['price'] >= 0:
+                self.registry[payload_hash] = True
+                return True
+        return False
+
+    def clear_cache(self):
+        self._hash_payload.cache_clear()
+        self.registry.clear()
