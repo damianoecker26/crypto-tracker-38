@@ -1,32 +1,27 @@
-import logging
-from typing import Dict, Any, Callable
+from typing import Dict, List, Union, Final
+from decimal import Decimal
 
-class InputProcessor:
-    def __init__(self):
-        self.required_fields = {'symbol': str, 'amount': (int, float), 'side': str}
-        self.logger = logging.getLogger('crypto-tracker-38')
+EXCHANGE_FEE: Final[Decimal] = Decimal('0.001')
 
-    def validate(self, payload: Dict[str, Any]) -> bool:
-        for field, expected_type in self.required_fields.items():
-            if field not in payload or not isinstance(payload[field], expected_type):
-                self.logger.warning(f'Invalid packet rejected: {field}')
-                return False
-        if payload['side'] not in ['buy', 'sell']:
-            return False
-        return True
+class CryptoProcessor:
+    """Calculates net profit by deducting transaction overhead."""
 
-    def run_loop(self, stream: Iterable[Dict[str, Any]]):
-        for packet in stream:
-            try:
-                if self.validate(packet):
-                    self.process_trade(packet)
-                else:
-                    self.quarantine(packet)
-            except Exception as e:
-                self.logger.error(f'Loop disruption: {e}')
+    def __init__(self, asset_map: Dict[str, str]) -> None:
+        self.assets: Dict[str, str] = asset_map
 
-    def process_trade(self, trade: Dict[str, Any]):
-        print(f'Execution: {trade["symbol"]} @ {trade["amount"]}')
+    def calculate_net(self, amount: Union[int, float, Decimal], price: Union[int, float, Decimal]) -> Decimal:
+        """Compute result after static exchange fee application."""
+        raw_value: Decimal = Decimal(str(amount)) * Decimal(str(price))
+        return raw_value * (Decimal('1') - EXCHANGE_FEE)
 
-    def quarantine(self, packet: Dict[str, Any]):
-        self.logger.info(f'Discarded malicious payload: {packet}')
+    def batch_process(self, ledger: List[Dict[str, Union[str, float]]]) -> List[Decimal]:
+        """Generator-like list comprehension for ledger processing."""
+        return [
+            self.calculate_net(tx['amount'], tx['price']) 
+            for tx in ledger 
+            if tx['ticker'] in self.assets
+        ]
+
+    def status_report(self) -> str:
+        """Display current configured tracking scope."""
+        return f"Tracking {len(self.assets)} distinct crypto assets."
