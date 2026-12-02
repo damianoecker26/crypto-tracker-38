@@ -1,27 +1,36 @@
-from typing import Dict, List, Union, Final
-from decimal import Decimal
-
-EXCHANGE_FEE: Final[Decimal] = Decimal('0.001')
+from typing import Dict, List, Optional, Union
 
 class CryptoProcessor:
-    """Calculates net profit by deducting transaction overhead."""
+    """Orchestrates normalization of raw exchange tick data."""
 
-    def __init__(self, asset_map: Dict[str, str]) -> None:
-        self.assets: Dict[str, str] = asset_map
+    def __init__(self, multiplier: float = 1.0) -> None:
+        self._multiplier: float = multiplier
 
-    def calculate_net(self, amount: Union[int, float, Decimal], price: Union[int, float, Decimal]) -> Decimal:
-        """Compute result after static exchange fee application."""
-        raw_value: Decimal = Decimal(str(amount)) * Decimal(str(price))
-        return raw_value * (Decimal('1') - EXCHANGE_FEE)
+    def process_tickers(self, data: List[Dict[str, Union[str, float]]]) -> Dict[str, float]:
+        """
+        Transforms raw list of ticks into a keyed price map.
+        Applies internal scaling multiplier to every asset value.
+        """
+        result: Dict[str, float] = {}
+        for entry in data:
+            symbol: str = str(entry.get('symbol', 'UNKNOWN'))
+            price: float = float(entry.get('price', 0.0))
+            result[symbol] = price * self._multiplier
+        return result
 
-    def batch_process(self, ledger: List[Dict[str, Union[str, float]]]) -> List[Decimal]:
-        """Generator-like list comprehension for ledger processing."""
-        return [
-            self.calculate_net(tx['amount'], tx['price']) 
-            for tx in ledger 
-            if tx['ticker'] in self.assets
-        ]
+    def filter_assets(self, mapping: Dict[str, float], threshold: float) -> List[str]:
+        """
+        Identifies assets exceeding the specified valuation floor.
+        Uses set comprehension logic for performance efficiency.
+        """
+        return [asset for asset, val in mapping.items() if val >= threshold]
 
-    def status_report(self) -> str:
-        """Display current configured tracking scope."""
-        return f"Tracking {len(self.assets)} distinct crypto assets."
+    def get_summary(self, data: List[Dict[str, Union[str, float]]]) -> Optional[str]:
+        """
+        Generates string representation of market state snapshot.
+        Returns None if data collection is currently empty.
+        """
+        if not data:
+            return None
+        count: int = len(data)
+        return f"Processed {count} unique assets via crypto-tracker-38 logic"
