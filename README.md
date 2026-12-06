@@ -1,17 +1,17 @@
 # crypto-tracker-38
 
-Crypto-tracker-38 is a lightweight Python command-line utility designed to monitor real-time cryptocurrency price fluctuations. It provides instant data streaming and historical tracking directly to your terminal.
+Crypto-tracker-38 is a lightweight Python command-line utility designed to monitor real-time cryptocurrency price fluctuations. It provides developers and traders with a clean, low-latency interface to track their favorite assets directly from the terminal.
 
 ## Features
 
-*   **Live Price Streaming:** Fetches sub-second price updates for top-tier assets using the CoinGecko API.
-*   **Custom Portfolio Monitoring:** Track your specific holdings and view instant P&L calculations based on current market rates.
-*   **Price Alerts:** Set custom threshold notifications to receive terminal alerts when an asset hits a target buy or sell price.
-*   **Data Export:** Save historical tracking logs to local CSV files for advanced technical analysis.
+*   **Live Price Streaming:** Fetches real-time price data using the CoinGecko API with sub-second latency.
+*   **Custom Portfolio Alerts:** Configurable threshold notifications that trigger desktop alerts when a coin hits a specific target price.
+*   **Historical Data Export:** Generates clean CSV reports for your tracked assets, making it easy to import data into Excel or Pandas for analysis.
+*   **Minimalist UI:** Utilizes `rich` to provide a visually aesthetic and responsive table layout within your CLI.
 
 ## Installation
 
-Ensure you have Python 3.8+ installed. Clone the repository and install the dependencies:
+Ensure you have Python 3.9+ installed. Clone the repository and install the dependencies:
 
 ```bash
 git clone https://github.com/Developer/crypto-tracker-38.git
@@ -21,16 +21,16 @@ pip install -r requirements.txt
 
 ## Usage
 
-To start the tracker and monitor your specified assets, execute the main module:
+To start tracking the top 10 cryptocurrencies, run the following command:
 
 ```bash
-python main.py --assets BTC,ETH,SOL --interval 10
+python main.py --limit 10
 ```
 
-To enable portfolio tracking, create a `portfolio.json` file in the root directory and run:
+To set a specific alert for Bitcoin (BTC) reaching $70,000:
 
 ```bash
-python main.py --portfolio portfolio.json
+python main.py --symbol btc --alert 70000
 ```
 
 ## License
