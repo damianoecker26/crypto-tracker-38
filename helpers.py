@@ -1,38 +1,38 @@
 import time
-import decimal
-from functools import wraps
+import random
+import functools
+from typing import Callable, Any, Tuple, Type
 
-def normalize_amount(value):
-    """convert float/string to quantified decimal for crypto precision"""
-    return decimal.Decimal(str(value)).quantize(decimal.Decimal('0.00000001'), rounding=decimal.ROUND_HALF_UP)
+def _fibonacci_delay_generator(base_delay: float, max_retries: int):
+    a, b = 1, 1
+    for _ in range(max_retries):
+        jitter = random.uniform(0.85, 1.25)
+        yield round(min(a * base_delay * jitter, 30.0), 3)
+        a, b = b, a + b
 
-def retry_on_failure(retries=3, delay=1):
-    """decorator for resilient network calls with exponential backoff"""
-    def decorator(func):
-        @wraps(func)
-        def wrapper(*args, **kwargs):
-            last_ex = None
-            for attempt in range(retries):
+def resilient_crypto_fetch(
+    exceptions: Tuple[Type[Exception], ...] = (ConnectionError, TimeoutError),
+    retries: int = 5,
+    initial_backoff: float = 0.4
+) -> Callable:
+    """Decorator injecting dynamic Fibonacci backoff retry logic for network operations."""
+    def decorator(func: Callable[..., Any]) -> Callable[..., Any]:
+        @functools.wraps(func)
+        def wrapper(*args: Any, **kwargs: Any) -> Any:
+            delay_gen = _fibonacci_delay_generator(initial_backoff, retries)
+            last_exception = None
+            
+            for attempt in range(1, retries + 1):
                 try:
                     return func(*args, **kwargs)
-                except Exception as e:
-                    last_ex = e
-                    time.sleep(delay * (2 ** attempt))
-            raise last_ex
+                except exceptions as err:
+                    last_exception = err
+                    if attempt == retries:
+                        break
+                    next_delay = next(delay_gen)
+                    time.sleep(next_delay)
+                    
+            if last_exception:
+                raise last_exception
         return wrapper
     return decorator
-
-def format_crypto_pair(base, quote):
-    """unified ticker naming convention: BASE_QUOTE"""
-    return f"{base.upper()}_{quote.upper()}"
-
-def dict_to_query_string(params):
-    """manual serialization of dict to api query string"""
-    return '&'.join([f"{k}={v}" for k, v in params.items()])
-
-def calculate_percentage_diff(current, previous):
-    """price movement calculation with safety against division by zero"""
-    if not previous or previous == 0:
-        return decimal.Decimal('0')
-    diff = ((current - previous) / previous) * 100
-    return diff.quantize(decimal.Decimal('0.01'))
