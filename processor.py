@@ -1,30 +1,33 @@
-import json
-from typing import Dict, List
+import functools
+import time
+from typing import Callable, Any
 
-class DataProcessor:
-    def __init__(self, raw_data: str):
-        self.stream = json.loads(raw_data)
-        self._sanitization_map = {str.lower: lambda v: v.strip()}
+class DataThrottler:
+    def __init__(self, ttl: int = 5):
+        self.cache = {}
+        self.ttl = ttl
 
-    def transform(self) -> List[Dict]:
-        return [self._normalize(item) for item in self.stream]
+    def __call__(self, func: Callable) -> Callable:
+        @functools.wraps(func)
+        def wrapper(*args: Any, **kwargs: Any) -> Any:
+            key = (func.__name__, str(args), str(kwargs))
+            now = time.monotonic()
+            if key in self.cache and now - self.cache[key][0] < self.ttl:
+                return self.cache[key][1]
+            result = func(*args, **kwargs)
+            self.cache[key] = (now, result)
+            return result
+        return wrapper
 
-    def _normalize(self, entry: Dict) -> Dict:
-        return {k.lower(): v for k, v in entry.items() if v is not None}
+@DataThrottler(ttl=2)
+def fetch_crypto_price(symbol: str) -> float:
+    # Simulated high-latency market API call
+    time.sleep(0.5)
+    return 50000.0 if symbol == 'BTC' else 3000.0
 
-    def batch_extract(self, key: str) -> List:
-        return [d[key] for d in self.stream if key in d]
-
-def run_pipeline(raw_payload: str) -> Dict:
-    proc = DataProcessor(raw_payload)
-    processed = proc.transform()
-    summary = {
-        "count": len(processed),
-        "assets": proc.batch_extract("symbol"),
-        "status": "optimized"
-    }
-    return summary
+def batch_process_ticks(tickers: list[str]) -> dict[str, float]:
+    # Using list comprehension for speed optimization
+    return {ticker: fetch_crypto_price(ticker) for ticker in tickers}
 
 if __name__ == '__main__':
-    mock = '[{"Symbol": "BTC", "Price": 50000}, {"Symbol": "ETH", "Price": None}]'
-    print(json.dumps(run_pipeline(mock), indent=2))
+    print(batch_process_ticks(['BTC', 'ETH', 'BTC']))
