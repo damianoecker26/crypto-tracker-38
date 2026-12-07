@@ -1,38 +1,34 @@
 import time
-import random
 import functools
-from typing import Callable, Any, Tuple, Type
+import random
+from typing import Callable, Any
 
-def _fibonacci_delay_generator(base_delay: float, max_retries: int):
-    a, b = 1, 1
-    for _ in range(max_retries):
-        jitter = random.uniform(0.85, 1.25)
-        yield round(min(a * base_delay * jitter, 30.0), 3)
-        a, b = b, a + b
-
-def resilient_crypto_fetch(
-    exceptions: Tuple[Type[Exception], ...] = (ConnectionError, TimeoutError),
-    retries: int = 5,
-    initial_backoff: float = 0.4
-) -> Callable:
-    """Decorator injecting dynamic Fibonacci backoff retry logic for network operations."""
-    def decorator(func: Callable[..., Any]) -> Callable[..., Any]:
+def exponential_backoff(max_retries: int = 3, base_delay: float = 1.0):
+    def decorator(func: Callable):
         @functools.wraps(func)
-        def wrapper(*args: Any, **kwargs: Any) -> Any:
-            delay_gen = _fibonacci_delay_generator(initial_backoff, retries)
-            last_exception = None
-            
-            for attempt in range(1, retries + 1):
+        def wrapper(*args, **kwargs) -> Any:
+            retries = 0
+            while retries < max_retries:
                 try:
                     return func(*args, **kwargs)
-                except exceptions as err:
-                    last_exception = err
-                    if attempt == retries:
-                        break
-                    next_delay = next(delay_gen)
-                    time.sleep(next_delay)
+                except Exception as e:
+                    retries += 1
+                    if retries >= max_retries:
+                        raise e
                     
-            if last_exception:
-                raise last_exception
+                    # Jitter is the secret sauce for crypto API stability
+                    sleep_time = (base_delay * (2 ** (retries - 1))) + (random.random() * 0.5)
+                    time.sleep(sleep_time)
+            return None
         return wrapper
     return decorator
+
+def retry_request(func: Callable):
+    """
+    Higher-order function for resilient network calls in crypto-tracker-38.
+    Uses exponential backoff with jitter to avoid rate-limiting.
+    """
+    @functools.wraps(func)
+    def sync_wrapper(*args, **kwargs):
+        return exponential_backoff(max_retries=5)(func)(*args, **kwargs)
+    return sync_wrapper
