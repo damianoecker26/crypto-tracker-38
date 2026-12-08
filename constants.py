@@ -1,35 +1,34 @@
 import enum
-from typing import Final
+from typing import Dict, Final
 
-class CryptoSymbols(enum.Enum):
+class CryptoCurrency(enum.Enum):
     BTC = "bitcoin"
     ETH = "ethereum"
     SOL = "solana"
     DOGE = "dogecoin"
 
-API_BASE_URL: Final[str] = "https://api.coingecko.com/api/v3"
+class ExchangeEndpoints(enum.Enum):
+    COINGECKO = "https://api.coingecko.com/api/v3"
+    BINANCE = "https://api.binance.com/api/v3"
 
-class MarketStatus(enum.IntEnum):
-    BULLISH = 1
-    BEARISH = -1
-    SIDEWAYS = 0
+SUPPORTED_FIAT: Final[list] = ["USD", "EUR", "GBP", "JPY"]
 
-RATE_LIMIT_DELAY: Final[float] = 1.5
+RATE_LIMIT_BUFFER: Final[float] = 1.25
 
-RETRIEVAL_SCHEMA: Final[dict] = {
-    "vs_currency": "usd",
-    "include_market_cap": "true",
-    "include_24hr_vol": "true",
-    "precision": 2
+SYMBOL_MAP: Final[Dict[str, str]] = {
+    "XBT": "BTC",
+    "WETH": "ETH",
+    "SOLANA": "SOL"
 }
 
-def get_symbol_map() -> dict:
-    return {member.name: member.value for member in CryptoSymbols}
+def get_ticker_url(coin: CryptoCurrency, vs: str = "usd") -> str:
+    base = ExchangeEndpoints.COINGECKO.value
+    return f"{base}/simple/price?ids={coin.value}&vs_currencies={vs.lower()}"
 
-SUPPORTED_TOKENS: Final[list[str]] = list(get_symbol_map().values())
+def validate_fiat(currency: str) -> bool:
+    return currency.upper() in SUPPORTED_FIAT
 
-ERROR_MESSAGES: Final[dict[str, str]] = {
-    "network": "provider connectivity failure",
-    "parse": "invalid response payload structure",
-    "auth": "missing api credentials"
+DEFAULT_HEADERS: Final[Dict[str, str]] = {
+    "User-Agent": "CryptoTracker38/1.0 (DeveloperEdition)",
+    "Accept": "application/json"
 }
