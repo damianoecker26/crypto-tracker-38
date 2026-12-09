@@ -1,27 +1,37 @@
 import logging
-from typing import Any, Optional
+from logging.handlers import RotatingFileHandler
+import os
+from pathlib import Path
 
-class CryptoLogger:
-    """Custom logger for crypto-tracker-38 infrastructure."""
+def get_crypto_logger(name: str) -> logging.Logger:
+    log_dir = Path("logs")
+    log_dir.mkdir(exist_ok=True)
+    log_path = log_dir / "crypto_tracker.log"
+    
+    logger = logging.getLogger(name)
+    logger.setLevel(logging.DEBUG)
+    
+    if not logger.handlers:
+        # Creative custom formatter for market data context
+        formatter = logging.Formatter(
+            '%(asctime)s | %(levelname)-8s | [%(name)s] | %(message)s'
+        )
+        
+        # 5MB rotation with 3 backups to keep storage lean
+        handler = RotatingFileHandler(
+            log_path, 
+            maxBytes=5 * 1024 * 1024, 
+            backupCount=3
+        )
+        handler.setFormatter(formatter)
+        logger.addHandler(handler)
+        
+        # Console output for real-time monitoring
+        console = logging.StreamHandler()
+        console.setFormatter(formatter)
+        logger.addHandler(console)
+    
+    return logger
 
-    def __init__(self, name: str, level: int = logging.INFO) -> None:
-        self.logger: logging.Logger = logging.getLogger(name)
-        self.logger.setLevel(level)
-        handler: logging.StreamHandler = logging.StreamHandler()
-        fmt: logging.Formatter = logging.Formatter('%(asctime)s | %(levelname)s | %(message)s')
-        handler.setFormatter(fmt)
-        self.logger.addHandler(handler)
-
-    def log_trade(self, symbol: str, price: float, side: str) -> None:
-        """Formats and emits trade event logs."""
-        message: str = f"TRADE EXECUTED: {side.upper()} {symbol} at {price:.2f}"
-        self.logger.info(message)
-
-    def log_alert(self, issue: str, context: Optional[dict[str, Any]] = None) -> None:
-        """Handles high-priority system alerts with metadata."""
-        meta: str = f" | DATA: {context}" if context else ""
-        self.logger.critical(f"CRITICAL ALERT: {issue}{meta}")
-
-def get_logger(name: str) -> CryptoLogger:
-    """Factory function for standardized logging instances."""
-    return CryptoLogger(name)
+# Instantiate core system logger
+logger = get_crypto_logger("crypto-tracker-38")
