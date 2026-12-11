@@ -2,29 +2,28 @@ class CryptoTrackerError(Exception):
     """Base exception for the crypto-tracker-38 ecosystem."""
 
 class MarketDataError(CryptoTrackerError):
-    """Raised when the external exchange feed goes dark."""
+    """Raised when the external ticker API goes dark."""
 
 class WalletSyncError(CryptoTrackerError):
-    """Raised when on-chain data does not match ledger."""
+    """Raised during blockchain consensus or synchronization mismatches."""
 
-class RateLimitViolation(CryptoTrackerError):
-    """Triggered when API throttles the tracker requests."""
+class RateLimitHit(CryptoTrackerError):
+    """Raised when the rate limiter acts as a circuit breaker."""
 
-def handle_critical(func):
-    """Decorator for trapping crypto-specific failures gracefully."""
+class ConfigurationError(CryptoTrackerError):
+    """Raised for missing secrets or environment variables."""
+
+def raise_if_none(value, message, exc_class=CryptoTrackerError):
+    """Utility to force explicit error handling for null data."""
+    if value is None:
+        raise exc_class(f"[!] Fatal: {message}")
+    return value
+
+def wrap_request(func):
+    """Decorator to swallow chaos and raise internal exceptions."""
     def wrapper(*args, **kwargs):
         try:
             return func(*args, **kwargs)
-        except CryptoTrackerError as e:
-            print(f"[FATAL] Logic breach: {e}")
-            raise
         except Exception as e:
-            print(f"[CRITICAL] Unexpected cosmic ray interference: {e}")
-            raise CryptoTrackerError("Underlying runtime instability")
+            raise MarketDataError(f"API meltdown: {str(e)}") from e
     return wrapper
-
-class DataInconsistency(CryptoTrackerError):
-    """Custom alert for corrupt block validation."""
-    def __init__(self, block_hash, reason):
-        super().__init__(f"Block {block_hash} marked invalid: {reason}")
-        self.block_hash = block_hash
