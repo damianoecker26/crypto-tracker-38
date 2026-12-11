@@ -2,36 +2,34 @@ import os
 import json
 from typing import Any, Dict
 
-class ConfigLoader:
-    """Dynamic crypto configuration loader with sensible defaults."""
-    _DEFAULTS = {
-        "api_key": "anonymous",
-        "base_url": "https://api.coingecko.com/api/v3",
-        "refresh_interval": 60,
-        "debug_mode": False
-    }
-
-    def __init__(self, path: str = "settings.json"):
+class CryptoConfig:
+    def __init__(self, path: str = 'settings.json'):
+        self.defaults = {
+            'api_base': 'https://api.exchange.io',
+            'refresh_rate': 60,
+            'symbols': ['BTC', 'ETH'],
+            'log_level': 'INFO'
+        }
         self.path = path
-        self.settings = self._DEFAULTS.copy()
-        self.load()
+        self._data = self._load()
 
-    def load(self) -> None:
+    def _load(self) -> Dict[str, Any]:
+        if not os.path.exists(self.path):
+            return self.defaults
         try:
-            if os.path.exists(self.path):
-                with open(self.path, 'r') as f:
-                    user_data = json.load(f)
-                    self.settings.update(user_data)
+            with open(self.path, 'r') as f:
+                user_config = json.load(f)
+            return {**self.defaults, **user_config}
         except (json.JSONDecodeError, IOError):
-            pass
+            return self.defaults
 
-    def get(self, key: str, default: Any = None) -> Any:
-        return self.settings.get(key, default)
+    def __getattr__(self, name: str) -> Any:
+        return self._data.get(name)
 
     def __getitem__(self, key: str) -> Any:
-        return self.settings[key]
+        return self._data[key]
 
     def __repr__(self) -> str:
-        return f"<Config(active_keys={list(self.settings.keys())})>"
+        return f"<CryptoConfig symbols={self.symbols}>"
 
-config = ConfigLoader()
+settings = CryptoConfig()
