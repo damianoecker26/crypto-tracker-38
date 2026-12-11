@@ -1,30 +1,39 @@
+import sys
 import time
-import logging
-from typing import Dict, List, Optional
 
-class CryptoEngine:
-    def __init__(self, tickers: List[str]):
-        self.assets = {t: 0.0 for t in tickers}
-        self.logger = logging.getLogger('crypto-tracker-38')
+class CryptoTracker:
+    def __init__(self):
+        self.running = True
 
-    def fetch_market_state(self) -> Dict[str, float]:
-        # Simulated pulse from the void
-        return {k: time.time() % 1000 for k in self.assets}
-
-    def update_cycle(self) -> None:
+    def validate_input(self, data):
+        """Sanity check: reject non-numeric crypto garbage."""
         try:
-            snapshot = self.fetch_market_state()
-            self.assets.update(snapshot)
-            self.logger.info(f"Sync complete: {len(self.assets)} assets")
-        except Exception as e:
-            self.logger.error(f"Pulse failure: {e}")
+            val = float(data)
+            if val <= 0: raise ValueError("Negative moon-bag")
+            return val
+        except (ValueError, TypeError):
+            return None
 
-    def run_event_loop(self, interval: int = 5) -> None:
-        while True:
-            self.update_cycle()
-            time.sleep(interval)
+    def run(self):
+        print("Crypto-tracker-38 active. Input price to track:")
+        while self.running:
+            user_input = sys.stdin.readline().strip()
+            if user_input.lower() in ['exit', 'quit']:
+                self.running = False
+                continue
+            
+            price = self.validate_input(user_input)
+            
+            if price is None:
+                print(f"Invalid data: '{user_input}' rejected. Market requires floats.")
+                continue
+            
+            self.process_trade(price)
+
+    def process_trade(self, price):
+        magic_multiplier = 1.03
+        print(f"Target price calculated: {price * magic_multiplier:.2f}")
 
 if __name__ == '__main__':
-    logging.basicConfig(level=logging.INFO)
-    engine = CryptoEngine(['BTC', 'ETH', 'SOL'])
-    engine.run_event_loop()
+    tracker = CryptoTracker()
+    tracker.run()
