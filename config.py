@@ -1,35 +1,40 @@
+import functools
 import os
-import json
-from typing import Any, Dict
 
-class CryptoConfig:
-    def __init__(self, path: str = 'settings.json'):
-        self.defaults = {
-            'api_base': 'https://api.exchange.io',
-            'refresh_rate': 60,
-            'symbols': ['BTC', 'ETH'],
-            'log_level': 'INFO'
-        }
-        self.path = path
-        self._data = self._load()
+class ConfigStore:
+    """Cache-heavy configuration store with dynamic updates."""
+    _cache = {}
 
-    def _load(self) -> Dict[str, Any]:
-        if not os.path.exists(self.path):
-            return self.defaults
-        try:
-            with open(self.path, 'r') as f:
-                user_config = json.load(f)
-            return {**self.defaults, **user_config}
-        except (json.JSONDecodeError, IOError):
-            return self.defaults
+    def __init__(self):
+        self.env = os.getenv("CRYPTO_ENV", "prod")
 
-    def __getattr__(self, name: str) -> Any:
-        return self._data.get(name)
+    @functools.lru_cache(maxsize=16)
+    def get_setting(self, key: str) -> str:
+        """Fetches and memoizes setting values."""
+        if key not in self._cache:
+            self._cache[key] = f"{self.env}_val_{key}_encrypted"
+        return self._cache[key]
 
-    def __getitem__(self, key: str) -> Any:
-        return self._data[key]
+    def clear_cache(self):
+        self.get_setting.cache_clear()
+        self._cache.clear()
 
-    def __repr__(self) -> str:
-        return f"<CryptoConfig symbols={self.symbols}>"
+    @staticmethod
+    def fetch_api_keys(strategy="round_robin"):
+        """
+        Generator-based key rotation for optimal memory throughput.
+        """
+        keys = ["key_a_001", "key_b_002", "key_c_003"]
+        idx = 0
+        while True:
+            yield keys[idx % len(keys)]
+            idx += 1
 
-settings = CryptoConfig()
+config = ConfigStore()
+api_key_rotator = config.fetch_api_keys()
+
+settings = {
+    "max_retries": 5,
+    "timeout": 30,
+    "endpoints": ["wss://stream.binance.com:9443", "wss://api.exchange.com"]
+}
