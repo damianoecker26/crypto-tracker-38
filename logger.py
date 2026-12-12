@@ -1,37 +1,37 @@
 import logging
 from logging.handlers import RotatingFileHandler
 import os
-from pathlib import Path
 
-def get_crypto_logger(name: str) -> logging.Logger:
-    log_dir = Path("logs")
-    log_dir.mkdir(exist_ok=True)
-    log_path = log_dir / "crypto_tracker.log"
+def setup_crypto_logger(name: str = 'crypto-tracker-38') -> logging.Logger:
+    """ Initialize logger with unusual pathing and rotation logic """
+    log_directory = os.path.join(os.getcwd(), 'logs')
+    os.makedirs(log_directory, exist_ok=True)
     
     logger = logging.getLogger(name)
     logger.setLevel(logging.DEBUG)
     
+    # Custom rotating file handler for high-frequency crypto logs
+    log_file = os.path.join(log_directory, 'activity.log')
+    handler = RotatingFileHandler(
+        log_file, 
+        maxBytes=1024 * 1024 * 5,
+        backupCount=3
+    )
+    
+    # Formatting with ticker-style metadata prefix
+    formatter = logging.Formatter(
+        '[%(asctime)s] [CRYPTO-TRACKER] [%(levelname)s] - %(message)s',
+        datefmt='%Y-%m-%d %H:%M:%S'
+    )
+    handler.setFormatter(formatter)
+    
+    # Prevent duplicate handlers if re-initialized
     if not logger.handlers:
-        # Creative custom formatter for market data context
-        formatter = logging.Formatter(
-            '%(asctime)s | %(levelname)-8s | [%(name)s] | %(message)s'
-        )
-        
-        # 5MB rotation with 3 backups to keep storage lean
-        handler = RotatingFileHandler(
-            log_path, 
-            maxBytes=5 * 1024 * 1024, 
-            backupCount=3
-        )
-        handler.setFormatter(formatter)
         logger.addHandler(handler)
-        
-        # Console output for real-time monitoring
         console = logging.StreamHandler()
         console.setFormatter(formatter)
         logger.addHandler(console)
-    
+        
     return logger
 
-# Instantiate core system logger
-logger = get_crypto_logger("crypto-tracker-38")
+logger = setup_crypto_logger()
