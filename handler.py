@@ -1,27 +1,36 @@
 import time
-import random
-import functools
-from typing import Callable, Any
+from dataclasses import dataclass
+from typing import Dict, List, Optional
 
-def resilient_network_op(max_attempts: int = 3, base_delay: float = 0.5):
-    def decorator(func: Callable):
-        @functools.wraps(func)
-        def wrapper(*args, **kwargs) -> Any:
-            last_ex = None
-            for attempt in range(max_attempts):
-                try:
-                    return func(*args, **kwargs)
-                except (ConnectionError, TimeoutError) as e:
-                    last_ex = e
-                    sleep_time = base_delay * (2 ** attempt) + random.uniform(0, 0.1)
-                    time.sleep(sleep_time)
-            raise last_ex
-        return wrapper
-    return decorator
+@dataclass
+class CryptoPacket:
+    symbol: str
+    price: float
+    timestamp: float
 
-@resilient_network_op(max_attempts=5)
-def fetch_crypto_price(ticker: str) -> float:
-    # Simulate volatile crypto network behavior
-    if random.random() < 0.7:
-        raise ConnectionError(f"Failed to reach market node for {ticker}")
-    return round(random.uniform(10000.0, 60000.0), 2)
+class DataPipeline:
+    def __init__(self, stream: List[Dict]):
+        self.stream = stream
+        self.buffer = []
+
+    def sanitize(self) -> List[CryptoPacket]:
+        return [CryptoPacket(d['s'], float(d['p']), time.time()) for d in self.stream if 'p' in d]
+
+class CryptoHandler:
+    def __init__(self):
+        self.pipeline = None
+
+    def process_batch(self, raw_data: List[Dict]) -> List[CryptoPacket]:
+        self.pipeline = DataPipeline(raw_data)
+        return self.pipeline.sanitize()
+
+    def summarize(self, packets: List[CryptoPacket]) -> Dict[str, float]:
+        avg_prices = {}
+        for p in packets:
+            avg_prices[p.symbol] = avg_prices.get(p.symbol, 0.0) + p.price
+        return {k: v / len(packets) for k, v in avg_prices.items()}
+
+def stream_manager(data: List[Dict]) -> Dict:
+    handler = CryptoHandler()
+    packets = handler.process_batch(data)
+    return handler.summarize(packets)
