@@ -1,33 +1,37 @@
-import functools
-from typing import Dict, Any
+import re
+from typing import Any, Dict
 
-_CACHE_TTL = 100
+class CryptoValidator:
+    PATTERN_COIN = re.compile(r'^[A-Z]{3,5}$')
+    
+    def __init__(self, settings: Dict[str, Any]):
+        self.min_vol = settings.get('min_vol', 0.0)
+        self.blacklist = set(settings.get('blacklist', []))
 
-class DataValidator:
-    def __init__(self):
-        self.registry = {}
+    def validate_ticker(self, ticker: str) -> bool:
+        if not self.PATTERN_COIN.match(ticker):
+            return False
+        if ticker in self.blacklist:
+            return False
+        return True
 
-    @functools.lru_cache(maxsize=128)
-    def _hash_payload(self, data: frozenset) -> int:
-        return hash(data)
+    def validate_volume(self, volume: float) -> bool:
+        return volume >= self.min_vol
 
-    def fast_validate(self, data: Dict[str, Any]) -> bool:
-        """
-        Perform optimized validation using frozenset hashing to skip
-        redundant checks on static crypto-market frames.
-        """
-        items = frozenset(data.items())
-        payload_hash = self._hash_payload(items)
+    @staticmethod
+    def sanitize_input(data: str) -> str:
+        return str(data).strip().upper()
+
+    def process_validation_chain(self, data: Dict[str, Any]) -> bool:
+        ticker = self.sanitize_input(data.get('symbol', ''))
+        volume = float(data.get('vol', 0.0))
         
-        if payload_hash in self.registry:
-            return True
-            
-        if all(k in data for k in ['symbol', 'price', 'ts']):
-            if isinstance(data['price'], (int, float)) and data['price'] >= 0:
-                self.registry[payload_hash] = True
-                return True
-        return False
+        checks = [
+            self.validate_ticker(ticker),
+            self.validate_volume(volume)
+        ]
+        
+        return all(checks)
 
-    def clear_cache(self):
-        self._hash_payload.cache_clear()
-        self.registry.clear()
+def create_validator(config: Dict[str, Any]) -> CryptoValidator:
+    return CryptoValidator(config)
