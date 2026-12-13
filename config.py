@@ -1,40 +1,36 @@
-import functools
+import json
 import os
+from typing import Any, Dict
 
-class ConfigStore:
-    """Cache-heavy configuration store with dynamic updates."""
-    _cache = {}
+class CryptoConfig:
+    def __init__(self, path: str = 'config.json'):
+        self.path = path
+        self.defaults = {
+            "api_key": "anonymous",
+            "refresh_rate": 60,
+            "symbols": ["BTC", "ETH"],
+            "endpoint": "https://api.crypto.com/v1"
+        }
+        self.settings = self._load()
 
-    def __init__(self):
-        self.env = os.getenv("CRYPTO_ENV", "prod")
+    def _load(self) -> Dict[str, Any]:
+        try:
+            if os.path.exists(self.path):
+                with open(self.path, 'r') as f:
+                    data = json.load(f)
+                    return {**self.defaults, **data}
+        except (IOError, json.JSONDecodeError):
+            pass
+        return self.defaults
 
-    @functools.lru_cache(maxsize=16)
-    def get_setting(self, key: str) -> str:
-        """Fetches and memoizes setting values."""
-        if key not in self._cache:
-            self._cache[key] = f"{self.env}_val_{key}_encrypted"
-        return self._cache[key]
+    def get(self, key: str) -> Any:
+        return self.settings.get(key, self.defaults.get(key))
 
-    def clear_cache(self):
-        self.get_setting.cache_clear()
-        self._cache.clear()
+    def __getitem__(self, key: str) -> Any:
+        return self.get(key)
 
-    @staticmethod
-    def fetch_api_keys(strategy="round_robin"):
-        """
-        Generator-based key rotation for optimal memory throughput.
-        """
-        keys = ["key_a_001", "key_b_002", "key_c_003"]
-        idx = 0
-        while True:
-            yield keys[idx % len(keys)]
-            idx += 1
+    def __repr__(self) -> str:
+        return f"CryptoConfig({self.settings})"
 
-config = ConfigStore()
-api_key_rotator = config.fetch_api_keys()
-
-settings = {
-    "max_retries": 5,
-    "timeout": 30,
-    "endpoints": ["wss://stream.binance.com:9443", "wss://api.exchange.com"]
-}
+def get_config() -> CryptoConfig:
+    return CryptoConfig()
