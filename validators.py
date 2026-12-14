@@ -1,31 +1,41 @@
-class CryptoValidationError(ValueError):
-    pass
+import re
 
-def validate_ticker(ticker: str) -> str:
-    if not isinstance(ticker, str):
-        raise CryptoValidationError("Ticker must be a string")
-    cleaned = ticker.strip().upper()
-    if not cleaned.isalnum() or not (2 <= len(cleaned) <= 10):
-        raise CryptoValidationError(f"Invalid ticker format: {ticker}")
-    return cleaned
+class CryptoInputValidator:
+    def __init__(self):
+        self.symbol_pattern = re.compile(r'^[A-Z]{3,6}/[A-Z]{3,6}$')
+        self.allowed_fiats = {'USD', 'EUR', 'BTC', 'ETH'}
 
-def validate_price(price: float) -> float:
-    try:
-        val = float(price)
-    except (TypeError, ValueError) as err:
-        raise CryptoValidationError(f"Price must be numeric: {price}") from err
-    if val < 0.0:
-        raise CryptoValidationError("Price cannot be negative")
-    return val
+    def sanitize_symbol(self, raw_symbol: str) -> str:
+        cleaned = raw_symbol.strip().upper()
+        if not self.symbol_pattern.match(cleaned):
+            raise ValueError(f'Malformed crypto symbol structure: {raw_symbol}')
+        base, quote = cleaned.split('/')
+        if quote not in self.allowed_fiats and base not in self.allowed_fiats:
+            raise ValueError(f'Unsupported currency pair domain: {cleaned}')
+        return cleaned
 
-def sanitize_payload(data: dict) -> dict:
-    if not isinstance(data, dict):
-        raise CryptoValidationError("Payload must be a dictionary")
-    ticker_raw = data.get("ticker")
-    price_raw = data.get("price")
-    if ticker_raw is None or price_raw is None:
-        raise CryptoValidationError("Missing required fields: ticker and/or price")
-    return {
-        "ticker": validate_ticker(ticker_raw),
-        "price": validate_price(price_raw)
-    }
+    def validate_payload(self, data: dict) -> dict:
+        if not isinstance(data, dict):
+            raise TypeError('Payload must be a dictionary structure')
+        
+        symbol = data.get('symbol')
+        amount = data.get('amount')
+        
+        if not symbol or not amount:
+            raise KeyError('Missing critical telemetry fields: symbol or amount')
+            
+        valid_symbol = self.sanitize_symbol(symbol)
+        
+        try:
+            float_amount = float(amount)
+        except (ValueError, TypeError):
+            raise ValueError(f'Non-numeric volume telemetry: {amount}')
+            
+        if float_amount <= 0:
+            raise ValueError(f'Volume anomaly detected (must be positive): {float_amount}')
+            
+        return {
+            'symbol': valid_symbol,
+            'amount': float_amount,
+            'status': 'validated'
+        }
