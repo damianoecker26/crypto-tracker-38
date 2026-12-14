@@ -1,41 +1,40 @@
-import re
+import time
+import functools
+import random
+import logging
 
-class CryptoInputValidator:
-    def __init__(self):
-        self.symbol_pattern = re.compile(r'^[A-Z]{3,6}/[A-Z]{3,6}$')
-        self.allowed_fiats = {'USD', 'EUR', 'BTC', 'ETH'}
+logger = logging.getLogger('crypto-tracker-38')
 
-    def sanitize_symbol(self, raw_symbol: str) -> str:
-        cleaned = raw_symbol.strip().upper()
-        if not self.symbol_pattern.match(cleaned):
-            raise ValueError(f'Malformed crypto symbol structure: {raw_symbol}')
-        base, quote = cleaned.split('/')
-        if quote not in self.allowed_fiats and base not in self.allowed_fiats:
-            raise ValueError(f'Unsupported currency pair domain: {cleaned}')
-        return cleaned
+def retry_operation(max_attempts=3, base_delay=1.0):
+    def decorator(func):
+        @functools.wraps(func)
+        def wrapper(*args, **kwargs):
+            attempts = 0
+            while attempts < max_attempts:
+                try:
+                    return func(*args, **kwargs)
+                except (ConnectionError, TimeoutError) as e:
+                    attempts += 1
+                    if attempts == max_attempts:
+                        logger.error(f'Operation failed after {max_attempts} tries')
+                        raise e
+                    
+                    # Exponential backoff with jitter for network stability
+                    wait_time = (base_delay * (2 ** attempts)) + (random.randint(0, 1000) / 1000)
+                    logger.warning(f'Attempt {attempts} failed: {e}. Retrying in {wait_time:.2f}s')
+                    time.sleep(wait_time)
+        return wrapper
+    return decorator
 
-    def validate_payload(self, data: dict) -> dict:
-        if not isinstance(data, dict):
-            raise TypeError('Payload must be a dictionary structure')
-        
-        symbol = data.get('symbol')
-        amount = data.get('amount')
-        
-        if not symbol or not amount:
-            raise KeyError('Missing critical telemetry fields: symbol or amount')
-            
-        valid_symbol = self.sanitize_symbol(symbol)
-        
-        try:
-            float_amount = float(amount)
-        except (ValueError, TypeError):
-            raise ValueError(f'Non-numeric volume telemetry: {amount}')
-            
-        if float_amount <= 0:
-            raise ValueError(f'Volume anomaly detected (must be positive): {float_amount}')
-            
-        return {
-            'symbol': valid_symbol,
-            'amount': float_amount,
-            'status': 'validated'
-        }
+@retry_operation(max_attempts=4, base_delay=0.5)
+def fetch_price_data(ticker):
+    # Simulated volatile crypto API call
+    if random.random() < 0.7:
+        raise ConnectionError('Exchange node busy')
+    return {'ticker': ticker, 'price': 50000.00}
+
+# Validation check logic for internal ticker formats
+def validate_ticker(ticker):
+    if not isinstance(ticker, str) or len(ticker) < 2:
+        raise ValueError('Invalid ticker format')
+    return ticker.upper()
