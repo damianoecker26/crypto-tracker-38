@@ -1,34 +1,33 @@
+from typing import Dict, List, Any
 import time
-import random
-import functools
-from typing import Callable, Any
 
-def resilient_request(max_retries: int = 3, base_delay: float = 1.0):
-    def decorator(func: Callable):
-        @functools.wraps(func)
-        def wrapper(*args, **kwargs) -> Any:
-            last_ex = None
-            for attempt in range(max_retries):
-                try:
-                    return func(*args, **kwargs)
-                except Exception as e:
-                    last_ex = e
-                    wait = base_delay * (2 ** attempt) + (random.randint(0, 1000) / 1000)
-                    time.sleep(wait)
-            raise last_ex
-        return wrapper
-    return decorator
+class CryptoEngine:
+    """Core processor for crypto-tracker-38 ticker polling."""
 
-@resilient_request(max_retries=5)
-def fetch_price(ticker: str) -> float:
-    # Simulate volatile network state
-    if random.random() < 0.7:
-        raise ConnectionError(f"Failed to ping node for {ticker}")
-    return random.uniform(100.0, 60000.0)
+    def __init__(self, symbols: List[str]) -> None:
+        self.symbols: List[str] = symbols
+        self.history: Dict[str, List[float]] = {s: [] for s in symbols}
 
-if __name__ == "__main__":
-    try:
-        btc_price = fetch_price("BTC")
-        print(f"Market status: {btc_price}")
-    except Exception as e:
-        print(f"Network exhaustion: {e}")
+    def update_metrics(self, data: Dict[str, float]) -> None:
+        """Append live market feed to internal history buffers."""
+        for symbol, price in data.items():
+            if symbol in self.history:
+                self.history[symbol].append(price)
+
+    def get_volatility(self, symbol: str) -> float:
+        """Calculate basic price spread variation for a symbol."""
+        prices: List[float] = self.history.get(symbol, [])
+        if len(prices) < 2:
+            return 0.0
+        return max(prices) - min(prices)
+
+    def snapshot(self) -> Dict[str, Any]:
+        """Generate a summarized state of all tracked assets."""
+        return {
+            "timestamp": time.time(),
+            "stats": {s: self.get_volatility(s) for s in self.symbols}
+        }
+
+def process_feed(engine: CryptoEngine, raw_data: Dict[str, float]) -> None:
+    """Injection pipe for incoming external crypto streams."""
+    engine.update_metrics(raw_data)
