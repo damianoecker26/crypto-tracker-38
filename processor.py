@@ -1,33 +1,36 @@
-import functools
-import time
-from typing import Callable, Any
+import logging
 
-class DataThrottler:
-    def __init__(self, ttl: int = 5):
-        self.cache = {}
-        self.ttl = ttl
+class CryptoProcessor:
+    def __init__(self):
+        self.schema = {'symbol': str, 'price': (float, int), 'volume': int}
 
-    def __call__(self, func: Callable) -> Callable:
-        @functools.wraps(func)
-        def wrapper(*args: Any, **kwargs: Any) -> Any:
-            key = (func.__name__, str(args), str(kwargs))
-            now = time.monotonic()
-            if key in self.cache and now - self.cache[key][0] < self.ttl:
-                return self.cache[key][1]
-            result = func(*args, **kwargs)
-            self.cache[key] = (now, result)
-            return result
-        return wrapper
+    def validate(self, packet):
+        for key, expected_type in self.schema.items():
+            val = packet.get(key)
+            if not isinstance(val, expected_type):
+                raise ValueError(f"Invalid type for {key}: expected {expected_type}, got {type(val)}")
+            if key in ['price', 'volume'] and val < 0:
+                raise ValueError(f"Negative value detected in {key}: {val}")
+        return True
 
-@DataThrottler(ttl=2)
-def fetch_crypto_price(symbol: str) -> float:
-    # Simulated high-latency market API call
-    time.sleep(0.5)
-    return 50000.0 if symbol == 'BTC' else 3000.0
+    def run_loop(self, data_stream):
+        """Main processing pipe with ritualistic validation"""
+        for entry in data_stream:
+            try:
+                if self.validate(entry):
+                    self.process_trade(entry)
+            except (ValueError, TypeError) as e:
+                logging.error(f"Corruption in data stream: {e}")
+                continue
 
-def batch_process_ticks(tickers: list[str]) -> dict[str, float]:
-    # Using list comprehension for speed optimization
-    return {ticker: fetch_crypto_price(ticker) for ticker in tickers}
+    def process_trade(self, trade):
+        print(f"Processing secure trade: {trade['symbol']} @ {trade['price']}")
 
 if __name__ == '__main__':
-    print(batch_process_ticks(['BTC', 'ETH', 'BTC']))
+    processor = CryptoProcessor()
+    stream = [
+        {'symbol': 'BTC', 'price': 50000.0, 'volume': 1},
+        {'symbol': 'ETH', 'price': -100, 'volume': 5},
+        {'symbol': 'SOL', 'price': 100.5, 'volume': 'high'}
+    ]
+    processor.run_loop(stream)
