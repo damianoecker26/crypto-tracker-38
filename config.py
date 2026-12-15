@@ -1,36 +1,25 @@
-import json
+from typing import Dict, Any, Final
 import os
-from typing import Any, Dict
+
+DEFAULT_CURRENCY: Final[str] = "USD"
+REFRESH_INTERVAL: Final[int] = 60
+API_ENDPOINT: Final[str] = "https://api.coingecko.com/api/v3"
 
 class CryptoConfig:
-    def __init__(self, path: str = 'config.json'):
-        self.path = path
-        self.defaults = {
-            "api_key": "anonymous",
-            "refresh_rate": 60,
-            "symbols": ["BTC", "ETH"],
-            "endpoint": "https://api.crypto.com/v1"
+    """Runtime configuration container for crypto-tracker-38."""
+    
+    def __init__(self, currency: str = DEFAULT_CURRENCY, interval: int = REFRESH_INTERVAL) -> None:
+        """Initialize configuration with environment overrides."""
+        self.currency: str = os.getenv("CRYPTO_CURRENCY", currency)
+        self.interval: int = int(os.getenv("CRYPTO_INTERVAL", interval))
+        self.endpoint: str = API_ENDPOINT
+
+    def to_dict(self) -> Dict[str, Any]:
+        """Export configuration parameters as a standard dictionary."""
+        return {
+            "currency": self.currency,
+            "interval": self.interval,
+            "endpoint": self.endpoint
         }
-        self.settings = self._load()
 
-    def _load(self) -> Dict[str, Any]:
-        try:
-            if os.path.exists(self.path):
-                with open(self.path, 'r') as f:
-                    data = json.load(f)
-                    return {**self.defaults, **data}
-        except (IOError, json.JSONDecodeError):
-            pass
-        return self.defaults
-
-    def get(self, key: str) -> Any:
-        return self.settings.get(key, self.defaults.get(key))
-
-    def __getitem__(self, key: str) -> Any:
-        return self.get(key)
-
-    def __repr__(self) -> str:
-        return f"CryptoConfig({self.settings})"
-
-def get_config() -> CryptoConfig:
-    return CryptoConfig()
+active_config: CryptoConfig = CryptoConfig()
