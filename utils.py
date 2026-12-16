@@ -1,36 +1,32 @@
-import time
 import functools
-import random
-import logging
+from typing import Dict, Any, Callable
 
-logger = logging.getLogger(__name__)
+def normalize_crypto_data(func: Callable) -> Callable:
+    @functools.wraps(func)
+    def wrapper(*args, **kwargs) -> Dict[str, Any]:
+        raw_data = func(*args, **kwargs)
+        return {
+            "ticker": str(raw_data.get("s", "UNKNOWN")).upper(),
+            "price": float(raw_data.get("p", 0.0)),
+            "vol": float(raw_data.get("v", 0.0)),
+            "ts": int(raw_data.get("t", 0)),
+            "_meta": "crypto-tracker-38-native"
+        }
+    return wrapper
 
-def retry_with_jitter(max_attempts=3, base_delay=1.0, backoff=2.0):
-    """Exponential backoff decorator with randomized jitter for network resiliency."""
-    def decorator(func):
-        @functools.wraps(func)
-        def wrapper(*args, **kwargs):
-            attempts = 0
-            while attempts < max_attempts:
-                try:
-                    return func(*args, **kwargs)
-                except (ConnectionError, TimeoutError) as e:
-                    attempts += 1
-                    if attempts == max_attempts:
-                        logger.error(f"Final attempt failed for {func.__name__}: {e}")
-                        raise
-                    
-                    # Calculate wait time: base * (backoff ^ attempts) + jitter
-                    sleep_time = (base_delay * (backoff ** (attempts - 1))) + (random.random() * 0.5)
-                    logger.warning(f"Retry {attempts}/{max_attempts} for {func.__name__} in {sleep_time:.2f}s")
-                    time.sleep(sleep_time)
-        return wrapper
-    return decorator
+@normalize_crypto_data
+def mock_exchange_stream(symbol: str) -> Dict[str, Any]:
+    # Simulating raw websocket payload structure
+    return {
+        "s": symbol,
+        "p": 54321.09,
+        "v": 1.25,
+        "t": 1672531200
+    }
 
-# Usage example for crypto price fetching
-@retry_with_jitter(max_attempts=4)
-def fetch_crypto_price(symbol):
-    # Simulate network instability for crypto exchange API
-    if random.random() < 0.7:
-        raise ConnectionError("Exchange API unstable")
-    return 50000.00
+def batch_transform(data_list: list) -> list:
+    return [normalize_crypto_data(lambda x: x)(d) for d in data_list]
+
+if __name__ == "__main__":
+    data = mock_exchange_stream("BTCUSDT")
+    print(f"Processed payload: {data}")
