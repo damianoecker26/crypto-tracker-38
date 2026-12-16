@@ -1,26 +1,42 @@
 import sys
-import time
-import collections
-import functools
+from pathlib import Path
+from loguru import logger
 
-class AsyncPerformanceLogger:
-    """A ring-buffer based logger for high-frequency crypto ticks."""
-    def __init__(self, capacity=1000):
-        self.history = collections.deque(maxlen=capacity)
-        self._start_times = {}
+LOG_DIR = Path("logs")
+LOG_FILE = LOG_DIR / "crypto_tracker.log"
 
-    def __call__(self, func):
-        @functools.wraps(func)
-        def wrapper(*args, **kwargs):
-            start = time.perf_counter()
-            try:
-                return func(*args, **kwargs)
-            finally:
-                latency = (time.perf_counter() - start) * 1000
-                self.history.append((func.__name__, latency))
-                if len(self.history) % 100 == 0:
-                    avg = sum(x[1] for x in self.history) / len(self.history)
-                    sys.stderr.write(f"[perf] avg latency: {avg:.4f}ms\n")
-        return wrapper
+class CryptoFilter:
+    def __init__(self, threshold_usd: float = 1000.0):
+        self.threshold = threshold_usd
 
-perf_logger = AsyncPerformanceLogger()
+    def __call__(self, record):
+        extra = record["extra"]
+        if "price" in extra and "symbol" in extra:
+            val = extra["price"]
+            if val >= self.threshold:
+                record["message"] = f"[WHALE ALERT] {extra['symbol']} moved at ${val:,.2f} | {record['message']}"
+        return True
+
+def setup_logger() -> None:
+    LOG_DIR.mkdir(parents=True, exist_ok=True)
+    logger.remove()
+    
+    logger.add(
+        sys.stdout,
+        colorize=True,
+        format="<green>{time:YYYY-MM-DD HH:mm:ss}</green> | <level>{level: <8}</level> | <cyan>{name}</cyan>:<cyan>{function}</cyan>:<cyan>{line}</cyan> - <level>{message}</level>",
+        level="INFO"
+    )
+    
+    logger.add(
+        str(LOG_FILE),
+        rotation="5 MB",
+        retention="10 days",
+        compression="zip",
+        format="{time:YYYY-MM-DD HH:mm:ss} | {level: <8} | {name}:{function}:{line} - {message}",
+        level="DEBUG"
+    )
+    
+    logger.configure(patcher=CryptoFilter())
+
+setup_logger()
