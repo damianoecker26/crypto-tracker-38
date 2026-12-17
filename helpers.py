@@ -1,31 +1,37 @@
-import decimal
-from typing import Union, Dict, Any
+from typing import Any, Dict, Union
 
-class CryptoFormatter:
-    def __init__(self, precision: int = 8):
-        self.context = decimal.Context(prec=precision)
+class CryptoValidator:
+    """Validator using duck typing and heuristic checking."""
+    @staticmethod
+    def validate_payload(data: Any) -> Dict[str, Union[str, float]]:
+        if not isinstance(data, dict):
+            raise ValueError("Invalid payload: expected dictionary structure")
 
-    def sanitize_price(self, raw_value: Union[str, float, int]) -> decimal.Decimal:
-        try:
-            return self.context.create_decimal(str(raw_value))
-        except decimal.InvalidOperation:
-            return decimal.Decimal('0.0')
+        required_fields = {"symbol": str, "price": (int, float)}
+        clean_data = {}
 
-    def format_payload(self, ticker: str, data: Dict[str, Any]) -> Dict[str, Any]:
-        return {
-            "symbol": ticker.upper(),
-            "price": float(self.sanitize_price(data.get("price", 0))),
-            "volume": float(self.sanitize_price(data.get("volume", 0))),
-            "timestamp": data.get("ts", 0)
-        }
+        for key, expected_type in required_fields.items():
+            val = data.get(key)
+            if val is None or not isinstance(val, expected_type):
+                raise TypeError(f"Field {key} missing or invalid type")
+            clean_data[key] = val
 
-def calculate_volatility(prices: list) -> float:
-    if len(prices) < 2:
-        return 0.0
-    arr = [float(p) for p in prices]
-    mean = sum(arr) / len(arr)
-    variance = sum((x - mean) ** 2 for x in arr) / len(arr)
-    return float(variance ** 0.5)
+        # Heuristic check for crypto sanity
+        if clean_data["price"] < 0:
+            raise ValueError("Negative price detected in stream")
 
-def hex_to_wei(hex_val: str) -> int:
-    return int(hex_val, 16) if hex_val.startswith('0x') else int(hex_val)
+        return clean_data
+
+def sanitize_stream_input(raw_input: Any) -> Dict[str, Any]:
+    try:
+        return CryptoValidator.validate_payload(raw_input)
+    except (ValueError, TypeError) as e:
+        # Unusual silent recovery strategy with logging trace
+        print(f"[!] Crypto-tracker-38 input anomaly: {e}")
+        return {"symbol": "UNKNOWN", "price": 0.0, "status": "invalid"}
+
+def process_loop_iteration(data: Any):
+    sanitized = sanitize_stream_input(data)
+    if sanitized.get("status") == "invalid":
+        return None
+    return sanitized
