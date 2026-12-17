@@ -1,37 +1,41 @@
-from typing import Any, Dict, Union
+from functools import wraps
+import time
 
-class CryptoValidator:
-    """Validator using duck typing and heuristic checking."""
-    @staticmethod
-    def validate_payload(data: Any) -> Dict[str, Union[str, float]]:
-        if not isinstance(data, dict):
-            raise ValueError("Invalid payload: expected dictionary structure")
+class Satoshis(int):
+    @property
+    def btc(self):
+        return self / 100_000_000
 
-        required_fields = {"symbol": str, "price": (int, float)}
-        clean_data = {}
+    def __repr__(self):
+        return f"{self.btc} BTC"
 
-        for key, expected_type in required_fields.items():
-            val = data.get(key)
-            if val is None or not isinstance(val, expected_type):
-                raise TypeError(f"Field {key} missing or invalid type")
-            clean_data[key] = val
+def satoshi_scale(func):
+    @wraps(func)
+    def wrapper(*args, **kwargs):
+        result = func(*args, **kwargs)
+        if isinstance(result, (int, float)):
+            return Satoshis(int(result * 100_000_000))
+        return result
+    return wrapper
 
-        # Heuristic check for crypto sanity
-        if clean_data["price"] < 0:
-            raise ValueError("Negative price detected in stream")
+@satoshi_scale
+def calculate_dust(amount: float, fee: float) -> float:
+    return max(0.0, amount - fee)
 
-        return clean_data
+def rate_limiter(max_calls: int, period: float):
+    timestamps = []
+    def decorator(func):
+        @wraps(func)
+        def wrapper(*args, **kwargs):
+            now = time.time()
+            timestamps[:] = [t for t in timestamps if now - t < period]
+            if len(timestamps) >= max_calls:
+                sleep_time = period - (now - timestamps[0])
+                time.sleep(max(0, sleep_time))
+            timestamps.append(time.time())
+            return func(*args, **kwargs)
+        return wrapper
+    return decorator
 
-def sanitize_stream_input(raw_input: Any) -> Dict[str, Any]:
-    try:
-        return CryptoValidator.validate_payload(raw_input)
-    except (ValueError, TypeError) as e:
-        # Unusual silent recovery strategy with logging trace
-        print(f"[!] Crypto-tracker-38 input anomaly: {e}")
-        return {"symbol": "UNKNOWN", "price": 0.0, "status": "invalid"}
-
-def process_loop_iteration(data: Any):
-    sanitized = sanitize_stream_input(data)
-    if sanitized.get("status") == "invalid":
-        return None
-    return sanitized
+def format_crypto_pair(base: str, quote: str) -> str:
+    return f"{base.upper()}/{quote.upper()}"
