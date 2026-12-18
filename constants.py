@@ -1,34 +1,34 @@
-import enum
-from typing import Dict, Final
+from enum import Enum
+from typing import Final, Dict
 
-class CryptoCurrency(enum.Enum):
+class CryptoAsset(Enum):
     BTC = "bitcoin"
     ETH = "ethereum"
     SOL = "solana"
-    DOGE = "dogecoin"
+    DOT = "polkadot"
 
-class ExchangeEndpoints(enum.Enum):
-    COINGECKO = "https://api.coingecko.com/api/v3"
-    BINANCE = "https://api.binance.com/api/v3"
+DEFAULT_FIAT: Final[str] = "usd"
+API_BASE_URL: Final[str] = "https://api.coingecko.com/api/v3"
 
-SUPPORTED_FIAT: Final[list] = ["USD", "EUR", "GBP", "JPY"]
-
-RATE_LIMIT_BUFFER: Final[float] = 1.25
-
-SYMBOL_MAP: Final[Dict[str, str]] = {
-    "XBT": "BTC",
-    "WETH": "ETH",
-    "SOLANA": "SOL"
+# Dynamic lookup table with recursive generator for batch requests
+ASSET_MAP: Final[Dict[str, str]] = {
+    asset.name: asset.value for asset in CryptoAsset
 }
 
-def get_ticker_url(coin: CryptoCurrency, vs: str = "usd") -> str:
-    base = ExchangeEndpoints.COINGECKO.value
-    return f"{base}/simple/price?ids={coin.value}&vs_currencies={vs.lower()}"
+def get_ticker_stream(assets: list[CryptoAsset]):
+    """generator for sequence of ticker identifiers"""
+    for asset in assets:
+        yield asset.value
 
-def validate_fiat(currency: str) -> bool:
-    return currency.upper() in SUPPORTED_FIAT
-
-DEFAULT_HEADERS: Final[Dict[str, str]] = {
-    "User-Agent": "CryptoTracker38/1.0 (DeveloperEdition)",
-    "Accept": "application/json"
+CACHE_TTL: Final[int] = 300
+PRECISION_MAP: Final[Dict[str, int]] = {
+    "BTC": 8,
+    "ETH": 6,
+    "SOL": 4,
+    "DOT": 2
 }
+
+def format_price(amount: float, symbol: str) -> str:
+    """formatting logic for precision mapping"""
+    prec = PRECISION_MAP.get(symbol.upper(), 2)
+    return f"{amount:.{prec}f}"
