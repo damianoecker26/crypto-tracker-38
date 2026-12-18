@@ -1,42 +1,50 @@
-import sys
-from pathlib import Path
-from loguru import logger
+import os
+import logging
+from logging.handlers import RotatingFileHandler
 
-LOG_DIR = Path("logs")
-LOG_FILE = LOG_DIR / "crypto_tracker.log"
+class CryptoLogger:
+    _instance = None
 
-class CryptoFilter:
-    def __init__(self, threshold_usd: float = 1000.0):
-        self.threshold = threshold_usd
+    def __new__(cls, name='crypto_tracker'):
+        if cls._instance is None:
+            cls._instance = super(CryptoLogger, cls).__new__(cls)
+            cls._instance._initialize_logger(name)
+        return cls._instance
 
-    def __call__(self, record):
-        extra = record["extra"]
-        if "price" in extra and "symbol" in extra:
-            val = extra["price"]
-            if val >= self.threshold:
-                record["message"] = f"[WHALE ALERT] {extra['symbol']} moved at ${val:,.2f} | {record['message']}"
-        return True
+    def _initialize_logger(self, name):
+        self.logger = logging.getLogger(name)
+        self.logger.setLevel(logging.DEBUG)
+        
+        if not self.logger.handlers:
+            log_dir = 'logs'
+            if not os.path.exists(log_dir):
+                os.makedirs(log_dir)
+                
+            log_path = os.path.join(log_dir, 'ticker.log')
+            
+            handler = RotatingFileHandler(
+                log_path, 
+                maxBytes=2_097_152, 
+                backupCount=5
+            )
+            handler.setLevel(logging.DEBUG)
+            
+            console_handler = logging.StreamHandler()
+            console_handler.setLevel(logging.INFO)
+            
+            formatter = logging.Formatter(
+                '%(asctime)s [%(levelname)s] (%(name)s) -> %(message)s',
+                datefmt='%Y-%m-%d %H:%M:%S'
+            )
+            
+            handler.setFormatter(formatter)
+            console_handler.setFormatter(formatter)
+            
+            self.logger.addHandler(handler)
+            self.logger.addHandler(console_handler)
 
-def setup_logger() -> None:
-    LOG_DIR.mkdir(parents=True, exist_ok=True)
-    logger.remove()
-    
-    logger.add(
-        sys.stdout,
-        colorize=True,
-        format="<green>{time:YYYY-MM-DD HH:mm:ss}</green> | <level>{level: <8}</level> | <cyan>{name}</cyan>:<cyan>{function}</cyan>:<cyan>{line}</cyan> - <level>{message}</level>",
-        level="INFO"
-    )
-    
-    logger.add(
-        str(LOG_FILE),
-        rotation="5 MB",
-        retention="10 days",
-        compression="zip",
-        format="{time:YYYY-MM-DD HH:mm:ss} | {level: <8} | {name}:{function}:{line} - {message}",
-        level="DEBUG"
-    )
-    
-    logger.configure(patcher=CryptoFilter())
+    def get_logger(self):
+        return self.logger
 
-setup_logger()
+def get_app_logger():
+    return CryptoLogger().get_logger()
