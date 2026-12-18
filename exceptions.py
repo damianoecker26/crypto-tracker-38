@@ -1,29 +1,27 @@
+from typing import Optional, Any
+
 class CryptoTrackerError(Exception):
     """Base exception for the crypto-tracker-38 ecosystem."""
+    def __init__(self, message: str, context: Optional[Any] = None) -> None:
+        super().__init__(message)
+        self.context = context
 
-class MarketDataError(CryptoTrackerError):
-    """Raised when the external ticker API goes dark."""
+class RateLimitExceeded(CryptoTrackerError):
+    """Raised when the external crypto API rejects requests."""
+    def __init__(self, retry_after: int = 60) -> None:
+        super().__init__(f"API cooldown active. Wait {retry_after}s.", retry_after)
+        self.retry_after = retry_after
 
-class WalletSyncError(CryptoTrackerError):
-    """Raised during blockchain consensus or synchronization mismatches."""
+class DataInconsistencyError(CryptoTrackerError):
+    """Raised when market data fails sanity checks."""
+    pass
 
-class RateLimitHit(CryptoTrackerError):
-    """Raised when the rate limiter acts as a circuit breaker."""
+class ConnectionStalled(CryptoTrackerError):
+    """Raised when the socket heartbeat dies unexpectedly."""
+    def __init__(self, source: str) -> None:
+        super().__init__(f"Connection pulse lost from {source}", source)
 
-class ConfigurationError(CryptoTrackerError):
-    """Raised for missing secrets or environment variables."""
-
-def raise_if_none(value, message, exc_class=CryptoTrackerError):
-    """Utility to force explicit error handling for null data."""
+def raise_if_none(value: Any, name: str) -> None:
+    """Enforce non-null constraints on critical data pipelines."""
     if value is None:
-        raise exc_class(f"[!] Fatal: {message}")
-    return value
-
-def wrap_request(func):
-    """Decorator to swallow chaos and raise internal exceptions."""
-    def wrapper(*args, **kwargs):
-        try:
-            return func(*args, **kwargs)
-        except Exception as e:
-            raise MarketDataError(f"API meltdown: {str(e)}") from e
-    return wrapper
+        raise CryptoTrackerError(f"Required asset {name} missing in payload")
