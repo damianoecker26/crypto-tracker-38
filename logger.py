@@ -1,50 +1,34 @@
-import os
+import time
+import functools
 import logging
-from logging.handlers import RotatingFileHandler
+import random
 
-class CryptoLogger:
-    _instance = None
+logging.basicConfig(level=logging.INFO)
+logger = logging.getLogger('crypto-tracker-38')
 
-    def __new__(cls, name='crypto_tracker'):
-        if cls._instance is None:
-            cls._instance = super(CryptoLogger, cls).__new__(cls)
-            cls._instance._initialize_logger(name)
-        return cls._instance
+def exponential_backoff(retries=3, base_delay=1.0, max_delay=10.0):
+    def decorator(func):
+        @functools.wraps(func)
+        def wrapper(*args, **kwargs):
+            attempts = 0
+            while attempts < retries:
+                try:
+                    return func(*args, **kwargs)
+                except Exception as e:
+                    attempts += 1
+                    if attempts >= retries:
+                        logger.error(f'Critical failure after {attempts} attempts: {e}')
+                        raise
+                    
+                    delay = min(max_delay, base_delay * (2 ** attempts)) + (random.random() * 0.1)
+                    logger.warning(f'Attempt {attempts} failed, retrying in {delay:.2f}s...')
+                    time.sleep(delay)
+        return wrapper
+    return decorator
 
-    def _initialize_logger(self, name):
-        self.logger = logging.getLogger(name)
-        self.logger.setLevel(logging.DEBUG)
-        
-        if not self.logger.handlers:
-            log_dir = 'logs'
-            if not os.path.exists(log_dir):
-                os.makedirs(log_dir)
-                
-            log_path = os.path.join(log_dir, 'ticker.log')
-            
-            handler = RotatingFileHandler(
-                log_path, 
-                maxBytes=2_097_152, 
-                backupCount=5
-            )
-            handler.setLevel(logging.DEBUG)
-            
-            console_handler = logging.StreamHandler()
-            console_handler.setLevel(logging.INFO)
-            
-            formatter = logging.Formatter(
-                '%(asctime)s [%(levelname)s] (%(name)s) -> %(message)s',
-                datefmt='%Y-%m-%d %H:%M:%S'
-            )
-            
-            handler.setFormatter(formatter)
-            console_handler.setFormatter(formatter)
-            
-            self.logger.addHandler(handler)
-            self.logger.addHandler(console_handler)
-
-    def get_logger(self):
-        return self.logger
-
-def get_app_logger():
-    return CryptoLogger().get_logger()
+@exponential_backoff(retries=5)
+def fetch_price_data(ticker):
+    # Simulate volatile crypto network response
+    if random.random() < 0.7:
+        raise ConnectionError('Exchange node busy')
+    return {ticker: random.uniform(20000, 60000)}
