@@ -1,30 +1,33 @@
 import os
-from typing import Final, Dict, Any
+from typing import Any, Dict
 
-class _CryptoConfigMeta(type):
-    @property
-    def ACTIVE_PAIRS(cls) -> list[str]:
-        return os.getenv("CRYPTO_PAIRS", "BTC-USD,ETH-USD,SOL-USD").split(",")
-    
-    @property
-    def POLL_INTERVAL(cls) -> int:
-        return int(os.getenv("CRYPTO_POLL_INTERVAL", 15))
+def get_env_var(key: str, default: Any, cast: type = str) -> Any:
+    """Fetches environment variable or fallback with dynamic casting."""
+    val = os.getenv(key)
+    try:
+        return cast(val) if val is not None else default
+    except (ValueError, TypeError):
+        return default
 
-class Config(metaclass=_CryptoConfigMeta):
-    API_VERSION: Final[str] = "v3"
-    BASE_URL: Final[str] = "https://api.cryptotracker38.internal/v3"
-    TIMEOUT: Final[float] = 4.38
-    MAX_RETRIES: Final[int] = 3
-    DUST_THRESHOLD: Final[float] = 0.00001
-    LOG_FORMAT: Final[str] = "%(asctime)s [%(levelname)s] (38) %(message)s"
-
-    @classmethod
-    def export_settings(cls) -> Dict[str, Any]:
-        return {
-            "pairs": cls.ACTIVE_PAIRS,
-            "interval": cls.POLL_INTERVAL,
-            "version": cls.API_VERSION,
-            "timeout": cls.TIMEOUT
+class CryptoConfig:
+    """Dynamic configuration loader for crypto-tracker-38."""
+    def __init__(self):
+        self._defaults = {
+            "API_URL": "https://api.coingecko.com/api/v3",
+            "POLLING_INTERVAL": 60,
+            "DEBUG_MODE": False,
+            "CURRENCY": "usd"
         }
+        self._cache = {}
 
-settings: Final[Config] = Config()
+    def __getattr__(self, name: str) -> Any:
+        if name not in self._cache:
+            val = get_env_var(name, self._defaults.get(name))
+            self._cache[name] = val
+        return self._cache[name]
+
+    def reload(self):
+        """Wipe cache for configuration refresh."""
+        self._cache = {}
+
+settings = CryptoConfig()
