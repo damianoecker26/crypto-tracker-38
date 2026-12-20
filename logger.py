@@ -1,34 +1,35 @@
-import time
-import functools
-import logging
-import random
+import os
+from logging import getLogger, Formatter, StreamHandler, DEBUG
+from logging.handlers import RotatingFileHandler
 
-logging.basicConfig(level=logging.INFO)
-logger = logging.getLogger('crypto-tracker-38')
+def setup_crypto_logger(name="crypto_tracker", log_file="crypto_chaos.log", max_bytes=5242880, backup_count=3):
+    crypto_logger = getLogger(name)
+    crypto_logger.setLevel(DEBUG)
+    if crypto_logger.handlers:
+        return crypto_logger
+    
+    formatter = Formatter(
+        fmt="[%(asctime)s] ⚡ %(levelname)s ⚡ [%(filename)s:%(lineno)d] - %(message)s",
+        datefmt="%Y-%m-%d %H:%M:%S"
+    )
+    
+    console_handler = StreamHandler()
+    console_handler.setLevel(DEBUG)
+    console_handler.setFormatter(formatter)
+    
+    file_handler = RotatingFileHandler(
+        log_file,
+        maxBytes=max_bytes,
+        backupCount=backup_count,
+        encoding="utf-8"
+    )
+    file_handler.setLevel(DEBUG)
+    file_handler.setFormatter(formatter)
+    
+    crypto_logger.addHandler(console_handler)
+    crypto_logger.addHandler(file_handler)
+    crypto_logger.propagate = False
+    
+    return crypto_logger
 
-def exponential_backoff(retries=3, base_delay=1.0, max_delay=10.0):
-    def decorator(func):
-        @functools.wraps(func)
-        def wrapper(*args, **kwargs):
-            attempts = 0
-            while attempts < retries:
-                try:
-                    return func(*args, **kwargs)
-                except Exception as e:
-                    attempts += 1
-                    if attempts >= retries:
-                        logger.error(f'Critical failure after {attempts} attempts: {e}')
-                        raise
-                    
-                    delay = min(max_delay, base_delay * (2 ** attempts)) + (random.random() * 0.1)
-                    logger.warning(f'Attempt {attempts} failed, retrying in {delay:.2f}s...')
-                    time.sleep(delay)
-        return wrapper
-    return decorator
-
-@exponential_backoff(retries=5)
-def fetch_price_data(ticker):
-    # Simulate volatile crypto network response
-    if random.random() < 0.7:
-        raise ConnectionError('Exchange node busy')
-    return {ticker: random.uniform(20000, 60000)}
+logger = setup_crypto_logger()
