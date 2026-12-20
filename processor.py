@@ -1,15 +1,26 @@
-from decimal import Decimal, InvalidOperation
+import time
+from typing import Dict, Any, Generator
 
-def orchestrate_stream(data_packets):
-    """
-    Core processing loop with dynamic input scrubbing.
-    Uses a predicate mapping to ensure cryptographic data integrity.
-    """
-    gatekeepers = {
-        "pair": lambda x: isinstance(x, str) and "/" in x,
-        "bid": lambda x: Decimal(str(x)) > 0,
-        "ask": lambda x: Decimal(str(x)) > 0,
-        "depth": lambda x: int(x) >= 0
-    }
+class CryptoProcessor:
+    def __init__(self, threshold: float = 1000.0) -> None:
+        self.threshold = threshold
+        self._cache: Dict[str, float] = {}
 
-    registry = []
+    def __call__(self, feed: Generator[Dict[str, Any], None, None]) -> Generator[Dict[str, Any], None, None]:
+        for tick in feed:
+            symbol = tick.get('symbol', 'UNKNOWN')
+            price = float(tick.get('price', 0.0))
+            delta = price - self._cache.get(symbol, price)
+            self._cache[symbol] = price
+            
+            anomaly = abs(delta) >= self.threshold
+            yield {
+                'symbol': symbol,
+                'price': price,
+                'delta': delta,
+                'anomaly': anomaly,
+                'epoch': time.time()
+            }
+
+    def purge(self) -> None:
+        self._cache.clear()
