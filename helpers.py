@@ -1,41 +1,45 @@
-from functools import wraps
 import time
+import functools
+from decimal import Decimal
 
-class Satoshis(int):
-    @property
-    def btc(self):
-        return self / 100_000_000
-
-    def __repr__(self):
-        return f"{self.btc} BTC"
-
-def satoshi_scale(func):
-    @wraps(func)
-    def wrapper(*args, **kwargs):
-        result = func(*args, **kwargs)
-        if isinstance(result, (int, float)):
-            return Satoshis(int(result * 100_000_000))
-        return result
-    return wrapper
-
-@satoshi_scale
-def calculate_dust(amount: float, fee: float) -> float:
-    return max(0.0, amount - fee)
-
-def rate_limiter(max_calls: int, period: float):
-    timestamps = []
+def retry_on_failure(retries=3, delay=1.0):
     def decorator(func):
-        @wraps(func)
+        @functools.wraps(func)
         def wrapper(*args, **kwargs):
-            now = time.time()
-            timestamps[:] = [t for t in timestamps if now - t < period]
-            if len(timestamps) >= max_calls:
-                sleep_time = period - (now - timestamps[0])
-                time.sleep(max(0, sleep_time))
-            timestamps.append(time.time())
-            return func(*args, **kwargs)
+            last_ex = None
+            for i in range(retries):
+                try:
+                    return func(*args, **kwargs)
+                except Exception as e:
+                    last_ex = e
+                    time.sleep(delay * (2 ** i))
+            raise last_ex
         return wrapper
     return decorator
 
-def format_crypto_pair(base: str, quote: str) -> str:
-    return f"{base.upper()}/{quote.upper()}"
+def format_crypto_amount(value, precision=8):
+    """Converts float/str to high-precision Decimal string."""
+    return f"{Decimal(str(value)):.{precision}f}"
+
+def sanitize_ticker(ticker):
+    """Normalizes coin symbols to uppercase pairs."""
+    return str(ticker).strip().upper().replace('/', '_')
+
+def timestamp_ms():
+    """Unix epoch in milliseconds for exchange APIs."""
+    return int(time.time() * 1000)
+
+def memoize_with_expiry(ttl=60):
+    cache = {}
+    def decorator(func):
+        @functools.wraps(func)
+        def wrapper(*args, **kwargs):
+            key = str(args) + str(kwargs)
+            now = time.time()
+            if key in cache and (now - cache[key]['ts'] < ttl):
+                return cache[key]['data']
+            result = func(*args, **kwargs)
+            cache[key] = {'data': result, 'ts': now}
+            return result
+        return wrapper
+    return decorator
