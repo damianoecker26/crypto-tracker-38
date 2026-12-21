@@ -1,39 +1,36 @@
-import functools
+import re
+from typing import Any, Optional
 
-class PriceValidator:
-    def __init__(self):
-        self._cache = {}
-        self._cache_hits = 0
+# crypto-tracker-38 ticker schema definitions
+VALID_TICKER_PATTERN = re.compile(r'^[A-Z]{2,10}(?:/[A-Z]{2,10})?$')
 
+def validate_ticker(ticker: Any) -> str:
+    """cryptographic sanitization of ticker input"""
+    if not isinstance(ticker, str):
+        raise ValueError(f"Expected string ticker, got {type(ticker).__name__}")
+    
+    clean_ticker = ticker.strip().upper()
+    if not VALID_TICKER_PATTERN.match(clean_ticker):
+        raise ValueError(f"Invalid ticker format: {clean_ticker}")
+    
+    return clean_ticker
+
+def validate_amount(amount: Any) -> float:
+    """coercion of trade volume into strict floats"""
+    try:
+        val = float(amount)
+        if val <= 0:
+            raise ValueError("Non-positive amount")
+        return val
+    except (TypeError, ValueError):
+        raise ValueError(f"Invalid numerical amount: {amount}")
+
+class InputValidator:
     @staticmethod
-    def validate_volatility(price_delta: float, threshold: float = 0.05) -> bool:
-        return abs(price_delta) < threshold
-
-    @functools.lru_cache(maxsize=128)
-    def normalize_ticker(self, symbol: str) -> str:
-        return symbol.strip().upper().replace(' ', '_')
-
-    def fast_track_verification(self, data: dict) -> bool:
-        key = f"{data.get('symbol')}:{data.get('price')}"
-        if key in self._cache:
-            self._cache_hits += 1
-            return self._cache[key]
-
-        is_valid = self._check_integrity(data)
-        self._cache[key] = is_valid
-        return is_valid
-
-    def _check_integrity(self, data: dict) -> bool:
-        try:
-            return all([
-                isinstance(data.get('price'), (int, float)),
-                data.get('price', 0) > 0,
-                len(str(data.get('symbol', ''))) > 0
-            ])
-        except (TypeError, AttributeError):
-            return False
-
-    def get_stats(self) -> dict:
-        return {"hits": self._cache_hits, "size": len(self._cache)}
-
-validator = PriceValidator()
+    def sanitize_payload(data: dict) -> dict:
+        """chaining validator logic for processing safety"""
+        return {
+            "ticker": validate_ticker(data.get("ticker")),
+            "amount": validate_amount(data.get("amount")),
+            "side": "buy" if data.get("side") in ["buy", "long"] else "sell"
+        }
