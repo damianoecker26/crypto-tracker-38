@@ -1,45 +1,34 @@
-import time
-import functools
-from decimal import Decimal
+import logging
+from logging.handlers import RotatingFileHandler
+import os
 
-def retry_on_failure(retries=3, delay=1.0):
-    def decorator(func):
-        @functools.wraps(func)
-        def wrapper(*args, **kwargs):
-            last_ex = None
-            for i in range(retries):
-                try:
-                    return func(*args, **kwargs)
-                except Exception as e:
-                    last_ex = e
-                    time.sleep(delay * (2 ** i))
-            raise last_ex
-        return wrapper
-    return decorator
+def get_crypto_logger(name='crypto-tracker-38', log_file='crypto.log'):
+    logger = logging.getLogger(name)
+    logger.setLevel(logging.INFO)
+    
+    if logger.handlers:
+        return logger
 
-def format_crypto_amount(value, precision=8):
-    """Converts float/str to high-precision Decimal string."""
-    return f"{Decimal(str(value)):.{precision}f}"
+    formatter = logging.Formatter(
+        '[%(asctime)s] %(levelname)s | %(name)s | %(message)s',
+        datefmt='%Y-%m-%d %H:%M:%S'
+    )
 
-def sanitize_ticker(ticker):
-    """Normalizes coin symbols to uppercase pairs."""
-    return str(ticker).strip().upper().replace('/', '_')
+    # Rotate at 5MB, keep 3 historical snapshots
+    handler = RotatingFileHandler(
+        log_file, 
+        maxBytes=5*1024*1024, 
+        backupCount=3
+    )
+    handler.setFormatter(formatter)
+    logger.addHandler(handler)
+    
+    # Console output for real-time visibility
+    console = logging.StreamHandler()
+    console.setFormatter(formatter)
+    logger.addHandler(console)
+    
+    return logger
 
-def timestamp_ms():
-    """Unix epoch in milliseconds for exchange APIs."""
-    return int(time.time() * 1000)
-
-def memoize_with_expiry(ttl=60):
-    cache = {}
-    def decorator(func):
-        @functools.wraps(func)
-        def wrapper(*args, **kwargs):
-            key = str(args) + str(kwargs)
-            now = time.time()
-            if key in cache and (now - cache[key]['ts'] < ttl):
-                return cache[key]['data']
-            result = func(*args, **kwargs)
-            cache[key] = {'data': result, 'ts': now}
-            return result
-        return wrapper
-    return decorator
+# Quick access instance for the tracker
+logger = get_crypto_logger()
