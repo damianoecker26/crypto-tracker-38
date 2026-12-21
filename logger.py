@@ -1,35 +1,30 @@
-import os
-from logging import getLogger, Formatter, StreamHandler, DEBUG
+import logging
 from logging.handlers import RotatingFileHandler
+import sys
+import os
 
-def setup_crypto_logger(name="crypto_tracker", log_file="crypto_chaos.log", max_bytes=5242880, backup_count=3):
-    crypto_logger = getLogger(name)
-    crypto_logger.setLevel(DEBUG)
-    if crypto_logger.handlers:
-        return crypto_logger
+def get_crypto_logger(name='crypto-tracker-38', log_file='crypto.log'):
+    logger = logging.getLogger(name)
+    logger.setLevel(logging.DEBUG)
     
-    formatter = Formatter(
-        fmt="[%(asctime)s] ⚡ %(levelname)s ⚡ [%(filename)s:%(lineno)d] - %(message)s",
-        datefmt="%Y-%m-%d %H:%M:%S"
-    )
-    
-    console_handler = StreamHandler()
-    console_handler.setLevel(DEBUG)
-    console_handler.setFormatter(formatter)
-    
-    file_handler = RotatingFileHandler(
-        log_file,
-        maxBytes=max_bytes,
-        backupCount=backup_count,
-        encoding="utf-8"
-    )
-    file_handler.setLevel(DEBUG)
-    file_handler.setFormatter(formatter)
-    
-    crypto_logger.addHandler(console_handler)
-    crypto_logger.addHandler(file_handler)
-    crypto_logger.propagate = False
-    
-    return crypto_logger
+    formatter = logging.Formatter('%(asctime)s | %(levelname)-8s | %(message)s', datefmt='%Y-%m-%d %H:%M:%S')
 
-logger = setup_crypto_logger()
+    # Console stream for instant feedback
+    console = logging.StreamHandler(sys.stdout)
+    console.setFormatter(formatter)
+    
+    # Rotating file handler (5MB per file, keeping 3 backups)
+    rotation = RotatingFileHandler(
+        log_file, 
+        maxBytes=5 * 1024 * 1024, 
+        backupCount=3
+    )
+    rotation.setFormatter(formatter)
+
+    logger.addHandler(console)
+    logger.addHandler(rotation)
+    
+    return logger
+
+# Instantiate for global use within the tracker
+crypto_logger = get_crypto_logger()
