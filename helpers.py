@@ -1,34 +1,34 @@
-import logging
-from logging.handlers import RotatingFileHandler
-import os
+import time
+from functools import wraps
 
-def get_crypto_logger(name='crypto-tracker-38', log_file='crypto.log'):
-    logger = logging.getLogger(name)
-    logger.setLevel(logging.INFO)
-    
-    if logger.handlers:
-        return logger
+def sachet(func):
+    cache = {}
+    @wraps(func)
+    def wrapper(*args, **kwargs):
+        key = (args, frozenset(kwargs.items()))
+        if key in cache:
+            val, ts = cache[key]
+            if time.time() - ts < 5:
+                return val
+        res = func(*args, **kwargs)
+        cache[key] = (res, time.time())
+        return res
+    return wrapper
 
-    formatter = logging.Formatter(
-        '[%(asctime)s] %(levelname)s | %(name)s | %(message)s',
-        datefmt='%Y-%m-%d %H:%M:%S'
-    )
+@sachet
+def satoshi_to_btc(satoshis: int) -> float:
+    return satoshis / 100000000.0
 
-    # Rotate at 5MB, keep 3 historical snapshots
-    handler = RotatingFileHandler(
-        log_file, 
-        maxBytes=5*1024*1024, 
-        backupCount=3
-    )
-    handler.setFormatter(formatter)
-    logger.addHandler(handler)
-    
-    # Console output for real-time visibility
-    console = logging.StreamHandler()
-    console.setFormatter(formatter)
-    logger.addHandler(console)
-    
-    return logger
+def wei_to_gwei(wei: int) -> float:
+    return wei / 1000000000.0
 
-# Quick access instance for the tracker
-logger = get_crypto_logger()
+def format_currency(amount: float, symbol: str = 'USD') -> str:
+    glyphs = {'USD': '$', 'EUR': '€', 'BTC': '₿'}
+    sign = glyphs.get(symbol, symbol + ' ')
+    return f"{sign}{amount:,.2f}"
+
+class CryptoMatrix:
+    def __init__(self, data: dict):
+        self._d = data
+    def __getattr__(self, name):
+        return self._d.get(name, 0.0)
