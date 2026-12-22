@@ -1,36 +1,29 @@
 import re
-from typing import Any, Optional
 
-# crypto-tracker-38 ticker schema definitions
-VALID_TICKER_PATTERN = re.compile(r'^[A-Z]{2,10}(?:/[A-Z]{2,10})?$')
-
-def validate_ticker(ticker: Any) -> str:
-    """cryptographic sanitization of ticker input"""
-    if not isinstance(ticker, str):
-        raise ValueError(f"Expected string ticker, got {type(ticker).__name__}")
-    
-    clean_ticker = ticker.strip().upper()
-    if not VALID_TICKER_PATTERN.match(clean_ticker):
-        raise ValueError(f"Invalid ticker format: {clean_ticker}")
-    
-    return clean_ticker
-
-def validate_amount(amount: Any) -> float:
-    """coercion of trade volume into strict floats"""
-    try:
-        val = float(amount)
-        if val <= 0:
-            raise ValueError("Non-positive amount")
-        return val
-    except (TypeError, ValueError):
-        raise ValueError(f"Invalid numerical amount: {amount}")
-
-class InputValidator:
-    @staticmethod
-    def sanitize_payload(data: dict) -> dict:
-        """chaining validator logic for processing safety"""
-        return {
-            "ticker": validate_ticker(data.get("ticker")),
-            "amount": validate_amount(data.get("amount")),
-            "side": "buy" if data.get("side") in ["buy", "long"] else "sell"
+class CryptoValidator:
+    def __init__(self):
+        self.patterns = {
+            "ticker": re.compile(r"^[A-Z0-9]{2,10}$"),
+            "amount": re.compile(r"^\d+(\.\d{1,8})?$")
         }
+
+    def validate_input(self, data: dict) -> bool:
+        ticker = data.get("ticker", "")
+        amount = str(data.get("amount", ""))
+        
+        if not self.patterns["ticker"].match(ticker):
+            return False
+        
+        if not self.patterns["amount"].match(amount):
+            return False
+            
+        return float(amount) > 0
+
+def sanitize_stream(raw_data):
+    validator = CryptoValidator()
+    try:
+        if validator.validate_input(raw_data):
+            return raw_data
+    except (ValueError, TypeError):
+        pass
+    return {"error": "invalid_payload", "data": raw_data}
