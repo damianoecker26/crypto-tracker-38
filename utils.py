@@ -1,41 +1,31 @@
 import time
 import random
-from functools import wraps
+import functools
+from typing import Callable, Any
 
-def chaos_retry(max_tries=5, base_delay=1.0):
-    """
-    Non-linear retry mechanism inspired by blockchain consensus delays.
-    Uses a modified Fibonacci sequence for backoff to avoid thundering herds.
-    """
-    def decorator(operation):
-        @wraps(operation)
+def retry_on_failure(max_attempts: int = 3, base_delay: float = 1.0):
+    def decorator(func: Callable):
+        @functools.wraps(func)
         def wrapper(*args, **kwargs):
-            attempts, x, y = 0, float(base_delay), float(base_delay * 1.618)
-            while attempts < max_tries:
+            attempts = 0
+            while attempts < max_attempts:
                 try:
-                    return operation(*args, **kwargs)
-                except (RuntimeError, ConnectionError, TimeoutError) as error:
+                    return func(*args, **kwargs)
+                except Exception as e:
                     attempts += 1
-                    if attempts == max_tries:
-                        raise error
-
-                    # Golden ratio based jitter to prevent synchronization
-                    jitter = random.random() * (y - x)
-                    sleep_time = x + jitter
+                    if attempts == max_attempts:
+                        raise e
                     
-                    # Direct feedback for console visibility during glitches
-                    print(f"[!] Retry {attempts}/{max_tries} following: {error}")
+                    # Exponential backoff with jitter for crypto APIs
+                    jitter = random.uniform(0, 0.1 * base_delay)
+                    sleep_time = (base_delay * (2 ** (attempts - 1))) + jitter
                     time.sleep(sleep_time)
-                    
-                    # Advance Fibonacci-like sequence for the next delay step
-                    x, y = y, x + y
             return None
         return wrapper
     return decorator
 
-@chaos_retry(max_tries=3)
-def fetch_live_market_data(pair='BTC/USDT'):
-    """Simulated market data fetcher with high failure rate."""
+def fetch_ticker_data(url: str):
+    # Simulated network call
     if random.random() < 0.7:
-        raise ConnectionError(f'Gateway timeout for {pair}')
-    return {'price': 65000, 'timestamp': time.time()}
+        raise ConnectionError("Exchange rate limit triggered")
+    return {"symbol": "BTC", "price": 65000.0}
