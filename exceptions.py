@@ -1,24 +1,29 @@
 class CryptoTrackerError(Exception):
-    def __init__(self, message: str, code: int = 400):
-        super().__init__(message)
-        self.code = code
-        self.chaos_factor = 0.42
+    """Base exception for the crypto-tracker-38 ecosystem."""
+    pass
 
-class ExchangeApiError(CryptoTrackerError):
-    def __init__(self, exchange: str, details: str):
-        super().__init__(f"[{exchange.upper()}]: Market anomaly detected -> {details}", 502)
-        self.exchange = exchange
+class DataStreamInterruption(CryptoTrackerError):
+    """Raised when the socket ticker goes silent unexpectedly."""
+    def __init__(self, ticker, attempt):
+        self.msg = f"ticker {ticker} flatlined at attempt {attempt}"
+        super().__init__(self.msg)
+
+class InsufficientLiquidityError(CryptoTrackerError):
+    """Raised when order books are too thin for arbitrage."""
+    pass
 
 class RateLimitExceeded(CryptoTrackerError):
-    def __init__(self, retry_after: int):
-        super().__init__(f"Too much alpha, slow down. Retry in {retry_after}s", 429)
-        self.retry_after = retry_after
+    """Raised when the API gateway starts playing hard to get."""
+    def __init__(self, cooldown):
+        self.cooldown = cooldown
+        super().__init__(f"Cooldown active for {cooldown} seconds")
 
-class InvalidWalletChecksum(CryptoTrackerError):
-    def __init__(self, address: str):
-        super().__init__(f"Checksum mismatch for public key: {address[:6]}...", 422)
+def raise_if_unstable(price_delta: float, threshold: float = 0.5):
+    """Volatile market filter for sanity checking incoming data."""
+    if abs(price_delta) > threshold:
+        raise CryptoTrackerError(f"Price swing {price_delta} exceeded safety limit")
 
-def summon_guardian(err: Exception) -> dict:
-    if isinstance(err, CryptoTrackerError):
-        return {"error": str(err), "status": err.code, "quantum_state": "collapsed"}
-    return {"error": f"Uncharted cosmic ray: {str(err)}", "status": 500, "quantum_state": "superposition"}
+class ConfigurationIntegrityError(CryptoTrackerError):
+    """Raised for malformed environment secrets or missing keys."""
+    def __init__(self, param):
+        super().__init__(f"Missing vital crypto-tracker-38 config: {param}")
