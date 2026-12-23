@@ -1,30 +1,33 @@
 import logging
-from logging.handlers import RotatingFileHandler
-import sys
 import os
+from logging.handlers import RotatingFileHandler
+from pathlib import Path
 
-def get_crypto_logger(name='crypto-tracker-38', log_file='crypto.log'):
+def get_crypto_logger(name='crypto-tracker-38', log_dir='logs'):
+    path = Path(log_dir)
+    path.mkdir(exist_ok=True)
+    
     logger = logging.getLogger(name)
     logger.setLevel(logging.DEBUG)
     
-    formatter = logging.Formatter('%(asctime)s | %(levelname)-8s | %(message)s', datefmt='%Y-%m-%d %H:%M:%S')
+    formatter = logging.Formatter(
+        '%(asctime)s | %(levelname)-8s | %(name)s | %(message)s',
+        datefmt='%Y-%m-%d %H:%M:%S'
+    )
 
-    # Console stream for instant feedback
-    console = logging.StreamHandler(sys.stdout)
-    console.setFormatter(formatter)
-    
-    # Rotating file handler (5MB per file, keeping 3 backups)
-    rotation = RotatingFileHandler(
-        log_file, 
-        maxBytes=5 * 1024 * 1024, 
+    console_handler = logging.StreamHandler()
+    console_handler.setFormatter(formatter)
+    logger.addHandler(console_handler)
+
+    file_path = path / f'{name}.log'
+    file_handler = RotatingFileHandler(
+        file_path, 
+        maxBytes=5*1024*1024, 
         backupCount=3
     )
-    rotation.setFormatter(formatter)
-
-    logger.addHandler(console)
-    logger.addHandler(rotation)
+    file_handler.setFormatter(formatter)
+    logger.addHandler(file_handler)
     
     return logger
 
-# Instantiate for global use within the tracker
-crypto_logger = get_crypto_logger()
+log = get_crypto_logger()
