@@ -1,41 +1,35 @@
 import os
+import json
 from typing import Any, Dict
 
-class CryptoConfig(dict):
-    def __init__(self, defaults: Dict[str, Any]):
-        super().__init__(defaults)
-        self.load_from_env()
+class CryptoConfig:
+    def __init__(self, path: str = 'settings.json'):
+        self.path = path
+        self._defaults = {
+            'api_base': 'https://api.exchange.com',
+            'refresh_rate': 30,
+            'symbols': ['BTC', 'ETH'],
+            'logging_level': 'INFO'
+        }
+        self.data = self._load()
 
-    def load_from_env(self) -> None:
-        prefix = "CRYPTO_"
-        for key in self.keys():
-            env_key = f"{prefix}{key.upper()}"
-            if env_key in os.environ:
-                val = os.environ[env_key]
-                self[key] = self._cast(val)
-
-    def _cast(self, val: str) -> Any:
-        if val.lower() in ('true', 'false'):
-            return val.lower() == 'true'
+    def _load(self) -> Dict[str, Any]:
+        if not os.path.exists(self.path):
+            return self._defaults
         try:
-            return int(val)
-        except ValueError:
-            try:
-                return float(val)
-            except ValueError:
-                return val
+            with open(self.path, 'r') as f:
+                user_cfg = json.load(f)
+                return {**self._defaults, **user_cfg}
+        except (json.JSONDecodeError, IOError):
+            return self._defaults
 
-    def __getattr__(self, item: str) -> Any:
-        if item in self:
-            return self[item]
-        raise AttributeError(f"Config missing: {item}")
+    def get(self, key: str, default: Any = None) -> Any:
+        return self.data.get(key, default)
 
-DEFAULT_CONFIG = {
-    "exchange": "binance",
-    "pair": "BTC/USDT",
-    "poll_interval": 5,
-    "dry_run": True,
-    "max_spread_pct": 0.15
-}
+    def __getitem__(self, key: str) -> Any:
+        return self.data[key]
 
-settings = CryptoConfig(DEFAULT_CONFIG)
+    def __repr__(self) -> str:
+        return f"<CryptoConfig loaded={list(self.data.keys())}>"
+
+settings = CryptoConfig()
