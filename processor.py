@@ -1,26 +1,26 @@
-import time
-from typing import Dict, Any, Generator
+import logging
 
-class CryptoProcessor:
-    def __init__(self, threshold: float = 1000.0) -> None:
-        self.threshold = threshold
-        self._cache: Dict[str, float] = {}
+def validate_ticker(ticker):
+    if not isinstance(ticker, str) or len(ticker) < 2:
+        raise ValueError(f'invalid ticker format: {ticker}')
+    return ticker.upper()
 
-    def __call__(self, feed: Generator[Dict[str, Any], None, None]) -> Generator[Dict[str, Any], None, None]:
-        for tick in feed:
-            symbol = tick.get('symbol', 'UNKNOWN')
-            price = float(tick.get('price', 0.0))
-            delta = price - self._cache.get(symbol, price)
-            self._cache[symbol] = price
+def process_crypto_data(data_stream):
+    logger = logging.getLogger('crypto-tracker-38')
+    for entry in data_stream:
+        try:
+            ticker = validate_ticker(entry.get('symbol'))
+            price = float(entry.get('price', 0))
+            if price < 0:
+                raise ValueError('negative price detected')
             
-            anomaly = abs(delta) >= self.threshold
-            yield {
-                'symbol': symbol,
-                'price': price,
-                'delta': delta,
-                'anomaly': anomaly,
-                'epoch': time.time()
-            }
+            yield {'asset': ticker, 'value': price, 'status': 'validated'}
+            
+        except (ValueError, TypeError, AttributeError) as e:
+            logger.error(f'skipping malformed payload: {e}')
+            continue
 
-    def purge(self) -> None:
-        self._cache.clear()
+if __name__ == '__main__':
+    raw_input = [{'symbol': 'BTC', 'price': 50000}, {'symbol': 'A', 'price': 100}, {'symbol': 'ETH', 'price': -5}]
+    for result in process_crypto_data(raw_input):
+        print(f'Processed: {result}')
