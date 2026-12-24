@@ -1,29 +1,38 @@
-import re
+import logging
+from typing import Any, Optional
+
+logger = logging.getLogger(__name__)
 
 class CryptoValidator:
-    def __init__(self):
-        self.patterns = {
-            "ticker": re.compile(r"^[A-Z0-9]{2,10}$"),
-            "amount": re.compile(r"^\d+(\.\d{1,8})?$")
-        }
-
-    def validate_input(self, data: dict) -> bool:
-        ticker = data.get("ticker", "")
-        amount = str(data.get("amount", ""))
-        
-        if not self.patterns["ticker"].match(ticker):
-            return False
-        
-        if not self.patterns["amount"].match(amount):
-            return False
+    @staticmethod
+    def sanitize_ticker(ticker: Any) -> Optional[str]:
+        try:
+            if not isinstance(ticker, str):
+                raise ValueError(f"Invalid ticker type: {type(ticker)}")
             
-        return float(amount) > 0
+            clean = ticker.strip().upper()
+            if len(clean) < 2 or len(clean) > 10:
+                raise ValueError(f"Out of range ticker length: {len(clean)}")
+            
+            return clean
+        except (ValueError, AttributeError) as e:
+            logger.error(f"Sanitization failure for {ticker}: {e}")
+            return None
 
-def sanitize_stream(raw_data):
-    validator = CryptoValidator()
-    try:
-        if validator.validate_input(raw_data):
-            return raw_data
-    except (ValueError, TypeError):
-        pass
-    return {"error": "invalid_payload", "data": raw_data}
+    @staticmethod
+    def validate_price(price: Any) -> float:
+        try:
+            val = float(price)
+            if val < 0:
+                raise ValueError("Negative price detected")
+            return val
+        except (ValueError, TypeError):
+            logger.warning(f"Invalid price data received: {price}, defaulting to 0.0")
+            return 0.0
+
+    @staticmethod
+    def check_volatility(current: float, previous: float, threshold: float = 0.5) -> bool:
+        if previous <= 0:
+            return False
+        change = abs((current - previous) / previous)
+        return change < threshold
