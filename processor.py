@@ -1,26 +1,29 @@
-import logging
+import time
+import random
+from functools import wraps
 
-def validate_ticker(ticker):
-    if not isinstance(ticker, str) or len(ticker) < 2:
-        raise ValueError(f'invalid ticker format: {ticker}')
-    return ticker.upper()
+def retry_operation(max_attempts=3, backoff_factor=1.5):
+    def decorator(func):
+        @wraps(func)
+        def wrapper(*args, **kwargs):
+            attempts = 0
+            delay = 1
+            while attempts < max_attempts:
+                try:
+                    return func(*args, **kwargs)
+                except Exception as e:
+                    attempts += 1
+                    if attempts >= max_attempts:
+                        raise e
+                    sleep_time = delay + random.uniform(0, 0.5)
+                    time.sleep(sleep_time)
+                    delay *= backoff_factor
+        return wrapper
+    return decorator
 
-def process_crypto_data(data_stream):
-    logger = logging.getLogger('crypto-tracker-38')
-    for entry in data_stream:
-        try:
-            ticker = validate_ticker(entry.get('symbol'))
-            price = float(entry.get('price', 0))
-            if price < 0:
-                raise ValueError('negative price detected')
-            
-            yield {'asset': ticker, 'value': price, 'status': 'validated'}
-            
-        except (ValueError, TypeError, AttributeError) as e:
-            logger.error(f'skipping malformed payload: {e}')
-            continue
-
-if __name__ == '__main__':
-    raw_input = [{'symbol': 'BTC', 'price': 50000}, {'symbol': 'A', 'price': 100}, {'symbol': 'ETH', 'price': -5}]
-    for result in process_crypto_data(raw_input):
-        print(f'Processed: {result}')
+@retry_operation(max_attempts=4)
+def fetch_crypto_price(ticker):
+    # Simulate network fluctuation for crypto tracking
+    if random.random() < 0.7:
+        raise ConnectionError(f'Market jitter on {ticker}')
+    return {'ticker': ticker, 'price': random.uniform(100, 50000)}
