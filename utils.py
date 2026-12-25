@@ -1,33 +1,42 @@
-import decimal
-from typing import Any, Dict, Union
+import time
+from functools import wraps
 
-def normalize_crypto_payload(data: Dict[str, Any]) -> Dict[str, decimal.Decimal]:
-    """Transforms chaotic API responses into reliable decimals."""
-    sanitized = {}
-    for key, value in data.items():
-        try:
-            if isinstance(value, (int, float, str)):
-                sanitized[key] = decimal.Decimal(str(value)).quantize(
-                    decimal.Decimal('0.00000001'), 
-                    rounding=decimal.ROUND_HALF_UP
-                )
-            else:
-                sanitized[key] = decimal.Decimal('0')
-        except (decimal.InvalidOperation, ValueError):
-            sanitized[key] = decimal.Decimal('0')
-    return sanitized
+def retry_operation(max_attempts=3, delay=1.5, backoff=2.0):
+    def decorator(func):
+        @wraps(func)
+        def wrapper(*args, **kwargs):
+            current_delay = delay
+            for attempt in range(1, max_attempts + 1):
+                try:
+                    return func(*args, **kwargs)
+                except Exception as err:
+                    if attempt == max_attempts:
+                        raise ConnectionError(f'Operation failed after {max_attempts} attempts: {err}') from err
+                    time.sleep(current_delay)
+                    current_delay *= backoff
+        return wrapper
+    return decorator
 
-def format_ticker_pair(base: str, quote: str, separator: str = '_') -> str:
-    """Enforces consistent trading pair naming conventions."""
-    return f"{base.upper()}{separator}{quote.upper()}"
+class NetworkCircuitBreaker:
+    def __init__(self, failure_threshold=5, recovery_timeout=60):
+        self.failures = 0
+        self.threshold = failure_threshold
+        self.timeout = recovery_timeout
+        self.last_failure_time = 0
 
-class CryptoMultiplier:
-    """Magic proxy for high-precision arithmetic operations."""
-    def __init__(self, value: Union[str, float, decimal.Decimal]):
-        self.val = decimal.Decimal(str(value))
-    
-    def __mul__(self, other: Union[float, decimal.Decimal]) -> decimal.Decimal:
-        return self.val * decimal.Decimal(str(other))
-
-    def __repr__(self) -> str:
-        return f"CryptoValue({self.val})"
+    def __call__(self, func):
+        @wraps(func)
+        def wrapper(*args, **kwargs):
+            if self.failures >= self.threshold:
+                if time.time() - self.last_failure_time < self.timeout:
+                    raise RuntimeError('Circuit breaker is open. Network calls suspended.')
+                self.failures = 0
+            try:
+                result = func(*args, **kwargs)
+                self.failures = 0
+                return result
+            except Exception as e:
+                self.failures += 1
+                self.last_failure_time = time.time()
+                raise e
+        return wrapper
