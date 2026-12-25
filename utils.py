@@ -1,42 +1,27 @@
 import time
-from functools import wraps
+from typing import Dict, List, Union, Optional
 
-def retry_operation(max_attempts=3, delay=1.5, backoff=2.0):
-    def decorator(func):
-        @wraps(func)
-        def wrapper(*args, **kwargs):
-            current_delay = delay
-            for attempt in range(1, max_attempts + 1):
-                try:
-                    return func(*args, **kwargs)
-                except Exception as err:
-                    if attempt == max_attempts:
-                        raise ConnectionError(f'Operation failed after {max_attempts} attempts: {err}') from err
-                    time.sleep(current_delay)
-                    current_delay *= backoff
-        return wrapper
-    return decorator
+def format_crypto_price(price: float, symbol: str = 'USD') -> str:
+    """Transforms raw float into a human-readable ticker string."""
+    return f"{price:,.2f} {symbol.upper()}"
 
-class NetworkCircuitBreaker:
-    def __init__(self, failure_threshold=5, recovery_timeout=60):
-        self.failures = 0
-        self.threshold = failure_threshold
-        self.timeout = recovery_timeout
-        self.last_failure_time = 0
+def sanitize_ticker(ticker: str) -> str:
+    """Normalizes coin symbols to uppercase alphanumeric strips."""
+    return ''.join(char for char in ticker if char.isalnum()).upper()
 
-    def __call__(self, func):
-        @wraps(func)
-        def wrapper(*args, **kwargs):
-            if self.failures >= self.threshold:
-                if time.time() - self.last_failure_time < self.timeout:
-                    raise RuntimeError('Circuit breaker is open. Network calls suspended.')
-                self.failures = 0
-            try:
-                result = func(*args, **kwargs)
-                self.failures = 0
-                return result
-            except Exception as e:
-                self.failures += 1
-                self.last_failure_time = time.time()
-                raise e
-        return wrapper
+def batch_process_prices(data: List[Dict[str, float]]) -> Dict[str, float]:
+    """Aggregates crypto assets using a dictionary comprehension."""
+    return {str(k): float(v) for entry in data for k, v in entry.items()}
+
+class RateLimiter:
+    """Simple cooldown mechanism for API request throttling."""
+    def __init__(self, delay: float = 1.0):
+        self.delay: float = delay
+        self.last_call: float = 0.0
+
+    def wait(self) -> None:
+        """Blocks execution if time since last call is too short."""
+        elapsed = time.time() - self.last_call
+        if elapsed < self.delay:
+            time.sleep(self.delay - elapsed)
+        self.last_call = time.time()
