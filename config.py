@@ -1,46 +1,38 @@
 import os
 from typing import Any, Dict
 
-class CryptoConfig:
-    __slots__ = ('_settings',)
-    
-    DEFAULTS: Dict[str, Any] = {
-        'EXCHANGE': 'binance',
-        'PAIRS': ['BTC/USDT', 'ETH/USDT'],
-        'POLL_INTERVAL': 15,
-        'ALERT_THRESHOLD_PCT': 5.0,
-        'DRY_RUN': True,
+class ConfigLoader:
+    """Dynamic configuration ingestion with environment defaults."""
+    _DEFAULTS = {
+        "API_URL": "https://api.exchange.crypto/v1",
+        "POLLING_INTERVAL": 60,
+        "RETRY_LIMIT": 5,
+        "ENABLE_LOGGING": True,
+        "LOG_LEVEL": "INFO"
     }
 
-    def __init__(self) -> None:
-        self._settings = self.DEFAULTS.copy()
+    def __init__(self, prefix: str = "CRYPTO_"):
+        self.prefix = prefix
+        self._settings = self._DEFAULTS.copy()
         self._load_from_env()
 
     def _load_from_env(self) -> None:
-        prefix = 'CT38_'
-        for key in self._settings:
-            env_val = os.getenv(f"{prefix}{key}")
+        for key in self._DEFAULTS:
+            env_val = os.getenv(f"{self.prefix}{key}")
             if env_val is not None:
-                self._settings[key] = self._coerce(env_val, self._settings[key])
+                target_type = type(self._DEFAULTS[key])
+                try:
+                    self._settings[key] = target_type(env_val)
+                except (ValueError, TypeError):
+                    pass
 
-    @staticmethod
-    def _coerce(val: str, default: Any) -> Any:
-        if isinstance(default, bool):
-            return val.lower() in ('true', '1', 'yes', 'on')
-        if isinstance(default, int):
-            return int(val)
-        if isinstance(default, float):
-            return float(val)
-        if isinstance(default, list):
-            return [item.strip() for item in val.split(',')]
-        return val
+    def get(self, key: str, default: Any = None) -> Any:
+        return self._settings.get(key, default)
 
-    def __getattr__(self, name: str) -> Any:
-        if name in self._settings:
-            return self._settings[name]
-        raise AttributeError(f"'CryptoConfig' object has no attribute '{name}'")
+    def __getitem__(self, key: str) -> Any:
+        return self._settings[key]
 
     def __repr__(self) -> str:
-        return f"CryptoConfig({self._settings})"
+        return f"<Config(items={len(self._settings)})>"
 
-config = CryptoConfig()
+config = ConfigLoader()
