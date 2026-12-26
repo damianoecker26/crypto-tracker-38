@@ -1,29 +1,29 @@
-import time
-import random
-from functools import wraps
+import logging
+from typing import Dict, List, Optional
 
-def retry_operation(max_attempts=3, backoff_factor=1.5):
-    def decorator(func):
-        @wraps(func)
-        def wrapper(*args, **kwargs):
-            attempts = 0
-            delay = 1
-            while attempts < max_attempts:
-                try:
-                    return func(*args, **kwargs)
-                except Exception as e:
-                    attempts += 1
-                    if attempts >= max_attempts:
-                        raise e
-                    sleep_time = delay + random.uniform(0, 0.5)
-                    time.sleep(sleep_time)
-                    delay *= backoff_factor
-        return wrapper
-    return decorator
+class DataProcessor:
+    def __init__(self, raw_data: List[Dict]):
+        self.raw_data = raw_data
+        self.logger = logging.getLogger('crypto-tracker-38')
 
-@retry_operation(max_attempts=4)
-def fetch_crypto_price(ticker):
-    # Simulate network fluctuation for crypto tracking
-    if random.random() < 0.7:
-        raise ConnectionError(f'Market jitter on {ticker}')
-    return {'ticker': ticker, 'price': random.uniform(100, 50000)}
+    def sanitize_ticker(self, ticker: str) -> str:
+        return ticker.strip().upper()
+
+    def filter_null_values(self, entry: Dict) -> Optional[Dict]:
+        if not all(entry.values()):
+            return None
+        return entry
+
+    def process_stream(self) -> List[Dict]:
+        processed = []
+        for item in self.raw_data:
+            clean = self.filter_null_values(item)
+            if clean:
+                clean['symbol'] = self.sanitize_ticker(clean.get('symbol', 'UNKNOWN'))
+                processed.append(clean)
+        return processed
+
+    @classmethod
+    def create_batch(cls, data: List[Dict]):
+        instance = cls(data)
+        return instance.process_stream()
