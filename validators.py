@@ -1,38 +1,32 @@
-import logging
-from typing import Any, Optional
+from typing import Any, Dict
 
-logger = logging.getLogger(__name__)
+class CryptoInputValidationError(ValueError):
+    pass
 
-class CryptoValidator:
-    @staticmethod
-    def sanitize_ticker(ticker: Any) -> Optional[str]:
-        try:
-            if not isinstance(ticker, str):
-                raise ValueError(f"Invalid ticker type: {type(ticker)}")
-            
-            clean = ticker.strip().upper()
-            if len(clean) < 2 or len(clean) > 10:
-                raise ValueError(f"Out of range ticker length: {len(clean)}")
-            
-            return clean
-        except (ValueError, AttributeError) as e:
-            logger.error(f"Sanitization failure for {ticker}: {e}")
-            return None
+def validate_ticker(ticker: Any) -> str:
+    if not isinstance(ticker, str) or not ticker.isalnum():
+        raise CryptoInputValidationError(f"Invalid ticker format: {ticker}")
+    return ticker.upper()
 
-    @staticmethod
-    def validate_price(price: Any) -> float:
-        try:
-            val = float(price)
-            if val < 0:
-                raise ValueError("Negative price detected")
-            return val
-        except (ValueError, TypeError):
-            logger.warning(f"Invalid price data received: {price}, defaulting to 0.0")
-            return 0.0
+def validate_price(price: Any) -> float:
+    try:
+        val = float(price)
+    except (TypeError, ValueError) as err:
+        raise CryptoInputValidationError(f"Price must be numeric: {price}") from err
+    if val < 0:
+        raise CryptoInputValidationError(f"Price cannot be negative: {val}")
+    return val
 
-    @staticmethod
-    def check_volatility(current: float, previous: float, threshold: float = 0.5) -> bool:
-        if previous <= 0:
-            return False
-        change = abs((current - previous) / previous)
-        return change < threshold
+def validate_payload(data: Dict[str, Any]) -> Dict[str, Any]:
+    if not isinstance(data, dict):
+        raise CryptoInputValidationError("Payload must be a dictionary")
+    
+    required = {"ticker": validate_ticker, "price": validate_price}
+    sanitized = {}
+    
+    for key, validator in required.items():
+        if key not in data:
+            raise CryptoInputValidationError(f"Missing required field: {key}")
+        sanitized[key] = validator(data[key])
+        
+    return sanitized
