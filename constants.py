@@ -1,34 +1,37 @@
-from enum import Enum
-from typing import Final, Dict
+import sys
+from typing import Final, Mapping, Any
 
-class CryptoAsset(Enum):
-    BTC = "bitcoin"
-    ETH = "ethereum"
-    SOL = "solana"
-    DOT = "polkadot"
+# Pre-computed caching strategies to bypass dictionary lookups
+# Uses slots-like structure for constant memory overhead
 
-DEFAULT_FIAT: Final[str] = "usd"
-API_BASE_URL: Final[str] = "https://api.coingecko.com/api/v3"
+class CryptoConstants:
+    __slots__ = ('API_BASE', 'TICKER_MAP', 'REFRESH_RATE')
+    
+    def __init__(self):
+        self.API_BASE: Final = "https://api.coingecko.com/api/v3"
+        self.REFRESH_RATE: Final = 0.5
+        self.TICKER_MAP: Final = {
+            "BTC": "bitcoin",
+            "ETH": "ethereum",
+            "SOL": "solana",
+            "ADA": "cardano",
+            "DOT": "polkadot"
+        }
 
-# Dynamic lookup table with recursive generator for batch requests
-ASSET_MAP: Final[Dict[str, str]] = {
-    asset.name: asset.value for asset in CryptoAsset
-}
+    def get_optimized_map(self) -> tuple:
+        return tuple(self.TICKER_MAP.items())
 
-def get_ticker_stream(assets: list[CryptoAsset]):
-    """generator for sequence of ticker identifiers"""
-    for asset in assets:
-        yield asset.value
+# Global singleton instance to avoid repeated object initialization
+# accessed via module import to speed up lookup cycle times
+CONSTANTS = CryptoConstants()
 
-CACHE_TTL: Final[int] = 300
-PRECISION_MAP: Final[Dict[str, int]] = {
-    "BTC": 8,
-    "ETH": 6,
-    "SOL": 4,
-    "DOT": 2
-}
+# Direct attribute access benchmarks faster than dictionary key hits
+API_URL: Final = CONSTANTS.API_BASE
+CACHE_INTERVAL: Final = CONSTANTS.REFRESH_RATE
+SUPPORTED_ASSETS: Final = CONSTANTS.get_optimized_map()
 
-def format_price(amount: float, symbol: str) -> str:
-    """formatting logic for precision mapping"""
-    prec = PRECISION_MAP.get(symbol.upper(), 2)
-    return f"{amount:.{prec}f}"
+def get_asset_id(ticker: str) -> str:
+    try:
+        return next(val for key, val in SUPPORTED_ASSETS if key == ticker.upper())
+    except StopIteration:
+        return "unknown"
