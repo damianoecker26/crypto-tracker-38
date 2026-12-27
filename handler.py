@@ -1,36 +1,32 @@
 import time
-from dataclasses import dataclass
-from typing import Dict, List, Optional
+import random
+from functools import wraps
 
-@dataclass
-class CryptoPacket:
-    symbol: str
-    price: float
-    timestamp: float
+def retry_with_jitter(max_attempts=3, base_delay=1.0):
+    def decorator(func):
+        @wraps(func)
+        def wrapper(*args, **kwargs):
+            attempts = 0
+            while attempts < max_attempts:
+                try:
+                    return func(*args, **kwargs)
+                except Exception as e:
+                    attempts += 1
+                    if attempts >= max_attempts:
+                        raise e
+                    sleep_time = (base_delay * (2 ** attempts)) + (random.random() * 0.5)
+                    time.sleep(sleep_time)
+        return wrapper
+    return decorator
 
-class DataPipeline:
-    def __init__(self, stream: List[Dict]):
-        self.stream = stream
-        self.buffer = []
+class CryptoNetworkHandler:
+    def __init__(self, api_client):
+        self.client = api_client
 
-    def sanitize(self) -> List[CryptoPacket]:
-        return [CryptoPacket(d['s'], float(d['p']), time.time()) for d in self.stream if 'p' in d]
+    @retry_with_jitter(max_attempts=4, base_delay=0.5)
+    def fetch_price(self, symbol):
+        return self.client.get_ticker(symbol)
 
-class CryptoHandler:
-    def __init__(self):
-        self.pipeline = None
-
-    def process_batch(self, raw_data: List[Dict]) -> List[CryptoPacket]:
-        self.pipeline = DataPipeline(raw_data)
-        return self.pipeline.sanitize()
-
-    def summarize(self, packets: List[CryptoPacket]) -> Dict[str, float]:
-        avg_prices = {}
-        for p in packets:
-            avg_prices[p.symbol] = avg_prices.get(p.symbol, 0.0) + p.price
-        return {k: v / len(packets) for k, v in avg_prices.items()}
-
-def stream_manager(data: List[Dict]) -> Dict:
-    handler = CryptoHandler()
-    packets = handler.process_batch(data)
-    return handler.summarize(packets)
+    @retry_with_jitter(max_attempts=3)
+    def broadcast_tx(self, raw_tx):
+        return self.client.post_transaction(raw_tx)
