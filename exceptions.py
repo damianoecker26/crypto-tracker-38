@@ -2,28 +2,28 @@ class CryptoTrackerError(Exception):
     """Base exception for the crypto-tracker-38 ecosystem."""
     pass
 
-class DataStreamInterruption(CryptoTrackerError):
-    """Raised when the socket ticker goes silent unexpectedly."""
-    def __init__(self, ticker, attempt):
-        self.msg = f"ticker {ticker} flatlined at attempt {attempt}"
-        super().__init__(self.msg)
+class APIConnectionFailure(CryptoTrackerError):
+    """Raised when the exchange handshake times out or 5xx."""
+    def __init__(self, message="Exchange node unresponsive", retry_after=60):
+        self.retry_after = retry_after
+        super().__init__(f"{message} (Cool down: {retry_after}s)")
 
-class InsufficientLiquidityError(CryptoTrackerError):
-    """Raised when order books are too thin for arbitrage."""
-    pass
+class WalletBalanceMismatch(CryptoTrackerError):
+    """Raised when ledger state deviates from node reality."""
+    def __init__(self, expected, actual):
+        self.delta = abs(expected - actual)
+        super().__init__(f"Delta detected: {self.delta}. Integrity breach.")
 
 class RateLimitExceeded(CryptoTrackerError):
-    """Raised when the API gateway starts playing hard to get."""
-    def __init__(self, cooldown):
-        self.cooldown = cooldown
-        super().__init__(f"Cooldown active for {cooldown} seconds")
+    """Custom wrapper for non-compliant API throttling."""
+    pass
 
-def raise_if_unstable(price_delta: float, threshold: float = 0.5):
-    """Volatile market filter for sanity checking incoming data."""
-    if abs(price_delta) > threshold:
-        raise CryptoTrackerError(f"Price swing {price_delta} exceeded safety limit")
-
-class ConfigurationIntegrityError(CryptoTrackerError):
-    """Raised for malformed environment secrets or missing keys."""
-    def __init__(self, param):
-        super().__init__(f"Missing vital crypto-tracker-38 config: {param}")
+def handle_critical(func):
+    """Decorator for wrapping blockchain operations in resilience logic."""
+    def wrapper(*args, **kwargs):
+        try:
+            return func(*args, **kwargs)
+        except (APIConnectionFailure, RateLimitExceeded) as e:
+            print(f"[CRITICAL] {e}. Initiating circuit breaker...")
+            return None
+    return wrapper
