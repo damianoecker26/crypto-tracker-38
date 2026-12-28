@@ -1,38 +1,37 @@
+import json
 import os
 from typing import Any, Dict
 
 class ConfigLoader:
-    """Dynamic configuration ingestion with environment defaults."""
-    _DEFAULTS = {
-        "API_URL": "https://api.exchange.crypto/v1",
-        "POLLING_INTERVAL": 60,
-        "RETRY_LIMIT": 5,
-        "ENABLE_LOGGING": True,
-        "LOG_LEVEL": "INFO"
+    """Crypto-tracker config engine with unconventional fallback hierarchy."""
+    DEFAULTS = {
+        "api_key": "anonymous_mode",
+        "refresh_rate": 60,
+        "target_pairs": ["BTC/USD", "ETH/USD"],
+        "db_path": "/tmp/crypto.db"
     }
 
-    def __init__(self, prefix: str = "CRYPTO_"):
-        self.prefix = prefix
-        self._settings = self._DEFAULTS.copy()
-        self._load_from_env()
+    def __init__(self, path: str = "config.json"):
+        self.path = path
+        self.data = self._load_and_merge()
 
-    def _load_from_env(self) -> None:
-        for key in self._DEFAULTS:
-            env_val = os.getenv(f"{self.prefix}{key}")
-            if env_val is not None:
-                target_type = type(self._DEFAULTS[key])
-                try:
-                    self._settings[key] = target_type(env_val)
-                except (ValueError, TypeError):
-                    pass
+    def _load_and_merge(self) -> Dict[str, Any]:
+        file_data = {}
+        if os.path.exists(self.path):
+            try:
+                with open(self.path, "r") as f:
+                    file_data = json.load(f)
+            except json.JSONDecodeError:
+                pass
+        
+        # Merging via dictionary unpacking for brevity
+        return {**self.DEFAULTS, **file_data}
 
-    def get(self, key: str, default: Any = None) -> Any:
-        return self._settings.get(key, default)
+    def get(self, key: str, fallback: Any = None) -> Any:
+        return self.data.get(key, fallback)
 
     def __getitem__(self, key: str) -> Any:
-        return self._settings[key]
+        return self.data[key]
 
-    def __repr__(self) -> str:
-        return f"<Config(items={len(self._settings)})>"
-
-config = ConfigLoader()
+# Initialize global instance for easy import
+cfg = ConfigLoader()
