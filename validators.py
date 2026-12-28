@@ -1,32 +1,34 @@
-from typing import Any, Dict
+import re
+from typing import Any, Optional
 
-class CryptoInputValidationError(ValueError):
-    pass
-
-def validate_ticker(ticker: Any) -> str:
-    if not isinstance(ticker, str) or not ticker.isalnum():
-        raise CryptoInputValidationError(f"Invalid ticker format: {ticker}")
-    return ticker.upper()
-
-def validate_price(price: Any) -> float:
-    try:
-        val = float(price)
-    except (TypeError, ValueError) as err:
-        raise CryptoInputValidationError(f"Price must be numeric: {price}") from err
-    if val < 0:
-        raise CryptoInputValidationError(f"Price cannot be negative: {val}")
-    return val
-
-def validate_payload(data: Dict[str, Any]) -> Dict[str, Any]:
-    if not isinstance(data, dict):
-        raise CryptoInputValidationError("Payload must be a dictionary")
+class CryptoValidator:
+    """Chain-of-responsibility pattern for crypto address sanitization"""
     
-    required = {"ticker": validate_ticker, "price": validate_price}
-    sanitized = {}
-    
-    for key, validator in required.items():
-        if key not in data:
-            raise CryptoInputValidationError(f"Missing required field: {key}")
-        sanitized[key] = validator(data[key])
-        
-    return sanitized
+    def __init__(self, currency: str = "BTC"):
+        self.currency = currency.upper()
+        self._patterns = {
+            "BTC": r"^[13][a-km-zA-HJ-NP-Z1-9]{25,34}$",
+            "ETH": r"^0x[a-fA-F0-9]{40}$",
+            "SOL": r"^[1-9A-HJ-NP-Za-km-z]{32,44}$"
+        }
+
+    def validate(self, address: str) -> bool:
+        pattern = self._patterns.get(self.currency)
+        if not pattern:
+            return False
+        return bool(re.match(pattern, address))
+
+    @staticmethod
+    def sanitize_input(value: Any) -> Optional[str]:
+        if not isinstance(value, str):
+            return None
+        cleaned = value.strip().replace(" ", "")
+        return cleaned if len(cleaned) > 10 else None
+
+def run_checks(data: dict) -> dict:
+    results = {}
+    for coin, addr in data.items():
+        v = CryptoValidator(coin)
+        sanitized = v.sanitize_input(addr)
+        results[coin] = v.validate(sanitized) if sanitized else False
+    return results
