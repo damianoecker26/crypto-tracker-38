@@ -1,33 +1,44 @@
-from typing import Dict, List, Union, Optional
+import functools
+import logging
 import time
 
-CryptoData = Dict[str, Union[str, float]]
+logger = logging.getLogger('crypto-tracker-38')
 
-def format_ticker(symbol: str, price: float) -> str:
-    """Generates a flashy string representation for a crypto asset."""
-    return f"[{symbol.upper()}] @ {price:,.2f} USD"
+class CryptoError(Exception):
+    pass
 
-def normalize_assets(data: List[CryptoData]) -> Dict[str, float]:
-    """Transforms raw API responses into a clean price map."""
-    return {str(item.get('id', 'unknown')): float(item.get('price', 0.0)) for item in data}
+def resilient_request(retries=3, delay=1.5):
+    def decorator(func):
+        @functools.wraps(func)
+        def wrapper(*args, **kwargs):
+            last_ex = None
+            for attempt in range(retries):
+                try:
+                    return func(*args, **kwargs)
+                except (ConnectionError, TimeoutError) as e:
+                    last_ex = e
+                    logger.warning(f"Attempt {attempt + 1} failed: {e}. Retrying...")
+                    time.sleep(delay * (attempt + 1))
+                except Exception as e:
+                    logger.error(f"Fatal non-retryable error: {e}")
+                    raise CryptoError(f"Critical failure in {func.__name__}") from e
+            raise last_ex
+        return wrapper
+    return decorator
 
-def retry_request(func: callable, retries: int = 3, delay: float = 1.0) -> Optional[CryptoData]:
-    """Executes a callable with primitive exponential backoff."""
-    last_ex = None
-    for i in range(retries):
-        try:
-            return func()
-        except Exception as e:
-            last_ex = e
-            time.sleep(delay * (i + 1))
-    return None
+def validate_price(price):
+    if not isinstance(price, (int, float)) or price < 0:
+        raise ValueError(f"Invalid price detected: {price}. Cryptos cannot have negative value.")
+    return float(price)
 
-def calculate_volatility(prices: List[float]) -> float:
-    """Computes rudimentary volatility via percentage range spread."""
-    if not prices:
-        return 0.0
-    return (max(prices) - min(prices)) / (sum(prices) / len(prices))
+def sanitize_ticker(ticker):
+    if not isinstance(ticker, str) or len(ticker) < 2:
+        return "UNKNOWN"
+    return ticker.strip().upper()
 
-def sanitize_payload(payload: Dict) -> Dict:
-    """Strips non-essential metadata from crypto response objects."""
-    return {k: v for k, v in payload.items() if k not in ['internal_id', 'nonce']}
+def safe_execute(action, default=None):
+    try:
+        return action()
+    except Exception as e:
+        logger.debug(f"Execution skipped: {e}")
+        return default
