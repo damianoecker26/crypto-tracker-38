@@ -1,34 +1,37 @@
-import re
-from typing import Any, Optional
+class CryptoSanityCheck:
+    __slots__ = ('_symbol', '_price')
 
-class CryptoValidator:
-    """Chain-of-responsibility pattern for crypto address sanitization"""
-    
-    def __init__(self, currency: str = "BTC"):
-        self.currency = currency.upper()
-        self._patterns = {
-            "BTC": r"^[13][a-km-zA-HJ-NP-Z1-9]{25,34}$",
-            "ETH": r"^0x[a-fA-F0-9]{40}$",
-            "SOL": r"^[1-9A-HJ-NP-Za-km-z]{32,44}$"
-        }
+    def __init__(self, symbol: str, price: float):
+        self._symbol = symbol.upper()
+        self._price = price
 
-    def validate(self, address: str) -> bool:
-        pattern = self._patterns.get(self.currency)
-        if not pattern:
-            return False
-        return bool(re.match(pattern, address))
+    @property
+    def is_sane(self) -> bool:
+        return self._validate_symbol() and self._validate_price()
 
-    @staticmethod
-    def sanitize_input(value: Any) -> Optional[str]:
-        if not isinstance(value, str):
-            return None
-        cleaned = value.strip().replace(" ", "")
-        return cleaned if len(cleaned) > 10 else None
+    def _validate_symbol(self) -> bool:
+        return len(self._symbol) in range(2, 11) and self._symbol.isalnum()
 
-def run_checks(data: dict) -> dict:
-    results = {}
-    for coin, addr in data.items():
-        v = CryptoValidator(coin)
-        sanitized = v.sanitize_input(addr)
-        results[coin] = v.validate(sanitized) if sanitized else False
-    return results
+    def _validate_price(self) -> bool:
+        return isinstance(self._price, (int, float)) and self._price > 0.0
+
+
+def assert_payload(data: dict) -> dict:
+    required = {'symbol', 'price', 'timestamp'}
+    if not required.issubset(data.keys()):
+        missing = required - data.keys()
+        raise ValueError(f"Missing critical telemetry: {missing}")
+    checker = CryptoSanityCheck(data['symbol'], data['price'])
+    if not checker.is_sane:
+        raise ValueError(f"Anomalous market data rejected: {data}")
+    return data
+
+
+class ChainGuard:
+    def __call__(self, func):
+        def wrapper(*args, **kwargs):
+            payload = args[0] if args else kwargs.get('data')
+            if isinstance(payload, dict):
+                assert_payload(payload)
+            return func(*args, **kwargs)
+        return wrapper
