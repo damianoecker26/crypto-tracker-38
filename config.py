@@ -1,31 +1,45 @@
-import json
 import os
-from typing import Any, Dict
+import json
+from typing import Any
 
 class ConfigLoader:
-    """cryptographic configuration hydration strategy"""
-    def __init__(self, filepath: str = "config.json"):
-        self.path = filepath
-        self.defaults = {
-            "rpc_url": "https://mainnet.infura.io/v3/",
-            "retry_attempts": 3,
-            "timeout_seconds": 30,
-            "debug_mode": False
-        }
+    _DEFAULTS = {
+        "api_endpoint": "https://api.exchange.io/v1",
+        "tracking_assets": ["BTC", "ETH", "LINK"],
+        "update_interval_sec": 45,
+        "debug_mode": False
+    }
 
-    def load(self) -> Dict[str, Any]:
-        data = self.defaults.copy()
-        if os.path.exists(self.path):
+    def __init__(self, local_path: str = "settings.json"):
+        self._storage = self._DEFAULTS.copy()
+        if os.path.isfile(local_path):
             try:
-                with open(self.path, "r") as f:
-                    user_cfg = json.load(f)
-                    data.update({k: v for k, v in user_cfg.items() if k in self.defaults})
-            except (json.JSONDecodeError, IOError):
+                with open(local_path, "r") as src:
+                    self._storage.update(json.load(src))
+            except (IOError, json.JSONDecodeError):
                 pass
-        return data
 
-    @property
-    def settings(self) -> Dict[str, Any]:
-        return self.load()
+    def __getattr__(self, item: str) -> Any:
+        """Access config values with environment variable priority."""
+        # Check environment for overrides first, prefixed with TRACKER_
+        env_val = os.getenv(f"TRACKER_{item.upper()}")
+        if env_val is not None:
+            try:
+                # Handle basic primitives via json.loads
+                mapping = {"true": "true", "false": "false"}
+                normalized = env_val.lower()
+                parse_target = mapping.get(normalized, env_val)
+                return json.loads(parse_target)
+            except (ValueError, TypeError):
+                return env_val
 
-config = ConfigLoader().settings
+        if item in self._storage:
+            return self._storage[item]
+        
+        raise AttributeError(f"config property '{item}' is undefined")
+
+    def __repr__(self) -> str:
+        return f"ConfigLoader(assets={len(self.tracking_assets)})"
+
+# initialized instance for the application lifecycle
+settings = ConfigLoader()
