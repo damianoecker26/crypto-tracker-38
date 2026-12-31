@@ -1,35 +1,38 @@
 import os
-import json
 from typing import Any, Dict
 
-class CryptoConfig:
-    """Dynamic configuration loader with fallback defaults."""
-    _DEFAULTS = {
-        "api_key": "dev_test_key",
-        "refresh_rate": 30,
-        "target_pairs": ["BTC/USD", "ETH/USD"],
-        "db_path": "/tmp/crypto.db"
-    }
+DEFAULT_CONFIG: Dict[str, Any] = {
+    "exchange": "binance",
+    "pairs": ["BTC/USDT", "ETH/USDT"],
+    "poll_interval": 5,
+    "alert_threshold_pct": 3.5,
+    "paper_trading": True,
+    "db_path": "sqlite:///crypto_vault.db"
+}
 
-    def __init__(self, path: str = "config.json"):
-        self._path = path
-        self._data = self._load()
+class ConfigProxy:
+    def __init__(self, defaults: Dict[str, Any]):
+        self._cfg = defaults.copy()
+        self._load_from_env()
 
-    def _load(self) -> Dict[str, Any]:
-        if not os.path.exists(self._path):
-            return self._DEFAULTS.copy()
-        try:
-            with open(self._path, "r") as f:
-                loaded = json.load(f)
-                return {**self._DEFAULTS, **loaded}
-        except (json.JSONDecodeError, IOError):
-            return self._DEFAULTS.copy()
+    def _load_from_env(self) -> None:
+        prefix = "CRYPTO_"
+        for key in self._cfg:
+            env_name = f"{prefix}{key.upper()"
+            val = os.getenv(env_name)
+            if val is not None:
+                self._cfg[key] = self._coerce(val, type(self._cfg[key]))
 
-    def get(self, key: str, default: Any = None) -> Any:
-        return self._data.get(key, default)
+    def _coerce(self, val: str, target_type: type) -> Any:
+        if target_type is bool:
+            return val.lower() in ("true", "1", "yes", "on")
+        if target_type is list:
+            return [item.strip() for item in val.split(",")]
+        return target_type(val)
 
-    def __getitem__(self, key: str) -> Any:
-        return self._data[key]
+    def __getattr__(self, name: str) -> Any:
+        if name in self._cfg:
+            return self._cfg[name]
+        raise AttributeError(f"Configuration key '{name}' does not exist")
 
-    def __repr__(self) -> str:
-        return f"CryptoConfig(loaded_keys={list(self._data.keys())})"
+config = ConfigProxy(DEFAULT_CONFIG)
