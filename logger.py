@@ -1,44 +1,36 @@
-import logging
-import os
-from logging.handlers import RotatingFileHandler
+import sys
+from loguru import logger
 from pathlib import Path
 
 LOG_DIR = Path('logs')
-LOG_FILE = LOG_DIR / 'crypto_tracker.log'
+LOG_DIR.mkdir(exist_ok=True)
 
-class CryptoFormatter(logging.Formatter):
-    """Custom formatting for crypto telemetry data."""
-    formats = {
-        logging.DEBUG: "[DEBUG] ₿ %(message)s",
-        logging.INFO: "[INFO] 🚀 %(message)s",
-        logging.WARNING: "[WARN] 📉 %(message)s",
-        logging.ERROR: "[ERROR] 💥 %(message)s",
-        logging.CRITICAL: "[CRITICAL] 🚨 %(message)s"
-    }
+logger.remove()
 
-    def format(self, record):
-        log_fmt = self.formats.get(record.levelno)
-        formatter = logging.Formatter(log_fmt)
-        return formatter.format(record)
+logger.add(
+    sys.stdout,
+    colorize=True,
+    format='<green>{time:YYYY-MM-DD HH:mm:ss}</green> | <level>{level: <8}</level> | <cyan>{name}</cyan>:<cyan>{function}</cyan>:<cyan>{line}</cyan> - <level>{message}</level>',
+    level='DEBUG'
+)
 
-def setup_logger(name: str = 'crypto-tracker-38'):
-    LOG_DIR.mkdir(exist_ok=True)
-    logger = logging.getLogger(name)
-    logger.setLevel(logging.DEBUG)
+logger.add(
+    LOG_DIR / 'crypto_tracker.log',
+    rotation='10 MB',
+    retention='1 week',
+    compression='zip',
+    format='{time:YYYY-MM-DD HH:mm:ss} | {level: <8} | {name}:{function}:{line} - {message}',
+    level='INFO'
+)
 
-    if not logger.handlers:
-        handler = RotatingFileHandler(
-            LOG_FILE, 
-            maxBytes=1024 * 1024 * 5, 
-            backupCount=3
-        )
-        handler.setFormatter(CryptoFormatter())
-        logger.addHandler(handler)
-        
-        console = logging.StreamHandler()
-        console.setFormatter(CryptoFormatter())
-        logger.addHandler(console)
+logger.add(
+    LOG_DIR / 'crypto_error.log',
+    rotation='5 MB',
+    retention='1 month',
+    compression='zip',
+    format='{time:YYYY-MM-DD HH:mm:ss} | {level: <8} | {name}:{function}:{line} - {message}',
+    level='ERROR'
+)
 
-    return logger
-
-logger = setup_logger()
+def get_logger(name: str):
+    return logger.bind(name=name)
