@@ -1,37 +1,32 @@
-class CryptoSanityCheck:
-    __slots__ = ('_symbol', '_price')
+import re
 
-    def __init__(self, symbol: str, price: float):
-        self._symbol = symbol.upper()
-        self._price = price
+class CryptoSymbolValidator:
+    __slots__ = ('_pattern',)
 
-    @property
-    def is_sane(self) -> bool:
-        return self._validate_symbol() and self._validate_price()
+    def __init__(self):
+        self._pattern = re.compile(r'^[A-Z0-9_-]{2,15}$')
 
-    def _validate_symbol(self) -> bool:
-        return len(self._symbol) in range(2, 11) and self._symbol.isalnum()
+    def __call__(self, symbol: str) -> bool:
+        if not isinstance(symbol, str):
+            return False
+        return bool(self._pattern.match(symbol.strip().upper()))
 
-    def _validate_price(self) -> bool:
-        return isinstance(self._price, (int, float)) and self._price > 0.0
+class PriceRangeValidator:
+    __slots__ = ('_min_val', '_max_val')
 
+    def __init__(self, min_val: float = 0.0, max_val: float = 1e9):
+        self._min_val = min_val
+        self._max_val = max_val
 
-def assert_payload(data: dict) -> dict:
-    required = {'symbol', 'price', 'timestamp'}
-    if not required.issubset(data.keys()):
-        missing = required - data.keys()
-        raise ValueError(f"Missing critical telemetry: {missing}")
-    checker = CryptoSanityCheck(data['symbol'], data['price'])
-    if not checker.is_sane:
-        raise ValueError(f"Anomalous market data rejected: {data}")
-    return data
+    def __call__(self, price: float) -> bool:
+        try:
+            val = float(price)
+        except (TypeError, ValueError):
+            return False
+        return self._min_val <= val <= self._max_val
 
+validate_symbol = CryptoSymbolValidator()
+validate_price = PriceRangeValidator()
 
-class ChainGuard:
-    def __call__(self, func):
-        def wrapper(*args, **kwargs):
-            payload = args[0] if args else kwargs.get('data')
-            if isinstance(payload, dict):
-                assert_payload(payload)
-            return func(*args, **kwargs)
-        return wrapper
+def sanitize_payload(data: dict) -> dict:
+    return {k.lower(): v for k, v in data.items() if v is not None}
