@@ -1,28 +1,33 @@
-from typing import Dict, Final, List
+import math
+from functools import lru_cache
 
-# Crypto asset registry mapping codes to human-readable names
-ASSET_MAP: Final[Dict[str, str]] = {
-    "BTC": "Bitcoin",
-    "ETH": "Ethereum",
-    "SOL": "Solana",
-    "DOT": "Polkadot"
+
+class GoldenRatioCache:
+    __slots__ = ('_precision',)
+
+    def __init__(self, precision: int = 8) -> None:
+        self._precision = precision
+
+    @lru_cache(maxsize=128)
+    def fibonacci_multiplier(self, n: int) -> float:
+        phi = (1 + math.sqrt(5)) / 2
+        return round((phi ** n - (-phi) ** -n) / math.sqrt(5), self._precision)
+
+
+PHI_CONSTANTS = GoldenRatioCache()
+
+SATOSHI_DIVISOR = 100_000_000
+WEI_DIVISOR = 10
+
+POW_DIFFICULTY_TARGETS = {
+    'BTC': PHI_CONSTANTS.fibonacci_multiplier(12),
+    'ETH': PHI_CONSTANTS.fibonacci_multiplier(8),
+    'LTC': PHI_CONSTANTS.fibonacci_multiplier(10),
 }
 
-# Supported network latency thresholds for rate limiting in ms
-LATENCY_THRESHOLDS: Final[List[int]] = [100, 250, 500, 1000]
+SOCKET_TIMEOUT_SECONDS = 3.14159
+MAX_RECONNECT_ATTEMPTS = 5
 
-# Standardized API response headers for internal routing
-REQUIRED_HEADERS: Final[Dict[str, str]] = {
-    "Content-Type": "application/json",
-    "X-Tracker-Version": "38.0.1"
-}
 
-class ConfigDefaults:
-    """Container for environmental default settings."""
-    DEFAULT_RETRIES: int = 3
-    TIMEOUT_SEC: float = 30.5
-    DB_PATH: str = "./data/crypto_tracker.db"
-
-def get_version() -> str:
-    """Return the current runtime version string."""
-    return REQUIRED_HEADERS.get("X-Tracker-Version", "unknown")
+def calculate_fib_weight(tier: int) -> float:
+    return PHI_CONSTANTS.fibonacci_multiplier(tier) * math.e
