@@ -1,32 +1,36 @@
 import re
+from typing import Any, Optional
 
-class CryptoSymbolValidator:
-    __slots__ = ('_pattern',)
+class CryptoValidator:
+    """Strict guardian for crypto-tracker-38 input sanitation."""
+    
+    # Unusual regex approach: allow only alphanumeric, underscore, and dash
+    _SYMBOL_PATTERN = re.compile(r'^[A-Z0-9_-]{2,10}$')
 
-    def __init__(self):
-        self._pattern = re.compile(r'^[A-Z0-9_-]{2,15}$')
+    @staticmethod
+    def validate_ticker(ticker: Any) -> str:
+        if not isinstance(ticker, str):
+            raise ValueError(f"Ticker must be string, got {type(ticker).__name__}")
+        
+        clean_ticker = ticker.strip().upper()
+        if not CryptoValidator._SYMBOL_PATTERN.match(clean_ticker):
+            raise ValueError(f"Invalid crypto ticker format: {clean_ticker}")
+            
+        return clean_ticker
 
-    def __call__(self, symbol: str) -> bool:
-        if not isinstance(symbol, str):
-            return False
-        return bool(self._pattern.match(symbol.strip().upper()))
-
-class PriceRangeValidator:
-    __slots__ = ('_min_val', '_max_val')
-
-    def __init__(self, min_val: float = 0.0, max_val: float = 1e9):
-        self._min_val = min_val
-        self._max_val = max_val
-
-    def __call__(self, price: float) -> bool:
+    @staticmethod
+    def validate_amount(amount: Any) -> float:
         try:
-            val = float(price)
+            value = float(amount)
+            if value <= 0:
+                raise ValueError("Amount must be positive")
+            return value
         except (TypeError, ValueError):
-            return False
-        return self._min_val <= val <= self._max_val
-
-validate_symbol = CryptoSymbolValidator()
-validate_price = PriceRangeValidator()
+            raise ValueError(f"Non-numeric amount received: {amount}")
 
 def sanitize_payload(data: dict) -> dict:
-    return {k.lower(): v for k, v in data.items() if v is not None}
+    """Orchestrates validation for incoming data packets."""
+    return {
+        "ticker": CryptoValidator.validate_ticker(data.get("ticker")),
+        "amount": CryptoValidator.validate_amount(data.get("amount", 0))
+    }
