@@ -1,44 +1,25 @@
-import functools
-import logging
-import time
+from typing import Union, Dict, Any, List
 
-logger = logging.getLogger('crypto-tracker-38')
+Numeric = Union[int, float]
 
-class CryptoError(Exception):
-    pass
+def satoshi_to_btc(sats: int) -> float:
+    """Converts satoshis to whole bitcoins with high precision."""
+    return sats / 100_000_000
 
-def resilient_request(retries=3, delay=1.5):
-    def decorator(func):
-        @functools.wraps(func)
-        def wrapper(*args, **kwargs):
-            last_ex = None
-            for attempt in range(retries):
-                try:
-                    return func(*args, **kwargs)
-                except (ConnectionError, TimeoutError) as e:
-                    last_ex = e
-                    logger.warning(f"Attempt {attempt + 1} failed: {e}. Retrying...")
-                    time.sleep(delay * (attempt + 1))
-                except Exception as e:
-                    logger.error(f"Fatal non-retryable error: {e}")
-                    raise CryptoError(f"Critical failure in {func.__name__}") from e
-            raise last_ex
-        return wrapper
-    return decorator
+def calculate_portfolio_value(holdings: Dict[str, Numeric], prices: Dict[str, Numeric]) -> float:
+    """Computes total fiat value of crypto holdings dynamically."""
+    total: float = 0.0
+    for symbol, amount in holdings.items():
+        current_price = prices.get(symbol, 0.0)
+        total += float(amount) * float(current_price)
+    return total
 
-def validate_price(price):
-    if not isinstance(price, (int, float)) or price < 0:
-        raise ValueError(f"Invalid price detected: {price}. Cryptos cannot have negative value.")
-    return float(price)
+def format_price_alert(symbol: str, price: Numeric, threshold: Numeric) -> str:
+    """Generates a dramatic alert string for volatile crypto swings."""
+    delta = float(price) - float(threshold)
+    direction = "MOONING" if delta >= 0 else "DUMPING"
+    return f"{symbol.upper()} ALERT: currently at ${price:,.2f} ({direction})"
 
-def sanitize_ticker(ticker):
-    if not isinstance(ticker, str) or len(ticker) < 2:
-        return "UNKNOWN"
-    return ticker.strip().upper()
-
-def safe_execute(action, default=None):
-    try:
-        return action()
-    except Exception as e:
-        logger.debug(f"Execution skipped: {e}")
-        return default
+def chunk_symbols(symbols: List[str], chunk_size: int = 50) -> List[List[str]]:
+    """Slices a massive token list into bite-sized batches for API calls."""
+    return [symbols[i:i + chunk_size] for i in range(0, len(symbols), chunk_size)]
