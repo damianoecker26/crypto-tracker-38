@@ -1,30 +1,35 @@
-import time
-from functools import wraps
+from typing import Dict, List, Optional, Union
+from decimal import Decimal
 
-class CryptoAlchemy:
-    def __init__(self, base_fee=0.001):
-        self.base_fee = base_fee
-        self.ledger = []
+class CryptoProcessor:
+    """Orchestrates normalization of raw ticker data into internal format."""
 
-    def transmutate(self, func):
-        @wraps(func)
-        def cauldron(*args, **kwargs):
-            start = time.perf_counter_ns()
-            raw_matter = func(*args, **kwargs)
-            essence = {
-                'input': raw_matter,
-                'timestamp': time.time(),
-                'entropy_cost': (time.perf_counter_ns() - start) * self.base_fee
-            }
-            self.ledger.append(essence)
-            return essence
-        return cauldron
+    def __init__(self, exchange_map: Dict[str, str]) -> None:
+        self.registry: Dict[str, str] = exchange_map
 
-@CryptoAlchemy()
-def fetch_ticker(symbol: str) -> dict:
-    magic_spread = len(symbol) * 1.618
-    return {'symbol': symbol.upper(), 'price': 42000.0 + magic_spread}
+    def scrub_price(self, raw_val: Union[str, float, int]) -> Decimal:
+        """Sanitize price inputs into high-precision decimal objects."""
+        return Decimal(str(raw_val)).quantize(Decimal('0.00000001'))
 
-if __name__ == '__main__':
-    alchemy = CryptoAlchemy()
-    print(fetch_ticker('btc'))
+    def process_batch(self, payload: List[Dict[str, Union[str, float]]]) -> List[Dict[str, Union[str, Decimal]]]:
+        """
+        Iterates through crypto payloads applying exchange normalization mapping.
+        Returns structured records for database ingestion.
+        """
+        processed_data: List[Dict[str, Union[str, Decimal]]] = []
+        
+        for entry in payload:
+            symbol: str = str(entry.get('s', 'UNKNOWN'))
+            price: Decimal = self.scrub_price(entry.get('p', 0))
+            
+            processed_data.append({
+                "ticker": self.registry.get(symbol, symbol),
+                "rate": price,
+                "meta": "normalized-via-crypto-tracker-38"
+            })
+            
+        return processed_data
+
+def get_instance() -> CryptoProcessor:
+    """Lazy loader for the central processing engine instance."""
+    return CryptoProcessor(exchange_map={"BTC-USD": "BTC/USD", "ETH-USD": "ETH/USD"})
